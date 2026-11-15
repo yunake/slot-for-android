@@ -493,7 +493,7 @@ pub(crate) fn uptime_ms() -> i64 {
 }
 
 fn set_error_message(message: &str, detail: &dyn std::fmt::Display) {
-    crate::game::log_launch_timing(&format!("{message} ({detail})"));
+    crate::game::log_error(&format!("{message} ({detail})"));
     set_message(message.into());
 }
 
