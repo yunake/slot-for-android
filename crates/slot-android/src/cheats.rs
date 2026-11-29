@@ -42,6 +42,8 @@ fn pack(platform: Platform) -> &'static [u8] {
         Platform::Lynx | Platform::Pokemini | Platform::Pico8 => &[],
         // No cheat pack yet for the Neo Geo and the PC Engine (3.2.0).
         Platform::NeoGeo | Platform::Pce => &[],
+        // melonDS DS applies Action Replay codes, but there is no pack yet.
+        Platform::Nds => &[],
     }
 }
 
@@ -279,7 +281,7 @@ mod tests {
         assert!(pack(Platform::Lynx).is_empty() && pack(Platform::Pokemini).is_empty());
         for platform in Platform::ALL.into_iter()
             .filter(|p| !matches!(p, Platform::Ngp | Platform::Lynx | Platform::Pokemini | Platform::Pico8
-                | Platform::NeoGeo | Platform::Pce)) {
+                | Platform::NeoGeo | Platform::Pce | Platform::Nds)) {
             let mut text = String::new();
             flate2::read::ZlibDecoder::new(pack(platform)).read_to_string(&mut text).unwrap();
             assert!(text.starts_with("slot-cheats 1\n"), "{platform:?}");

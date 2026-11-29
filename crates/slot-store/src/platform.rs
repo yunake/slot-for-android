@@ -30,15 +30,17 @@ pub enum Platform {
     NeoGeo,
     /// PC Engine, TurboGrafx-16 and SuperGrafx HuCards: one shelf.
     Pce,
+    /// Nintendo DS game cards (melonDS DS): both screens in one picture.
+    Nds,
 }
 
 impl Platform {
-    pub const ALL: [Platform; 15] = [
+    pub const ALL: [Platform; 16] = [
         Platform::Gba, Platform::Gb, Platform::Gbc,
         Platform::Nes, Platform::Snes, Platform::Md,
         Platform::Sms, Platform::Gg, Platform::Ngp, Platform::Ws,
         Platform::Lynx, Platform::Pokemini, Platform::Pico8,
-        Platform::NeoGeo, Platform::Pce,
+        Platform::NeoGeo, Platform::Pce, Platform::Nds,
     ];
 
     pub fn name(self) -> &'static str {

@@ -593,8 +593,8 @@ const PCE6: [ConsoleButton; 12] = [DPAD[0], DPAD[1], DPAD[2], DPAD[3],
 pub const PCE6_SYSTEM: &str = "pce6";
 
 /// Systems, by the names slot. files their controls under.
-pub const SYSTEMS: [&str; 17] = ["gba", "gbc", "gb", "nes", "snes", "md", "sms", "gg", "ngp", "ws", "wsv",
-    "lynx", "pokemini", "pico8", "neogeo", "pce", "pce6"];
+pub const SYSTEMS: [&str; 18] = ["gba", "gbc", "gb", "nes", "snes", "md", "sms", "gg", "ngp", "ws", "wsv",
+    "lynx", "pokemini", "pico8", "neogeo", "pce", "pce6", "nds"];
 
 /// Controls of a WonderSwan game made to be held upright.
 pub const WS_UPRIGHT_SYSTEM: &str = "wsv";
@@ -602,7 +602,8 @@ pub const WS_UPRIGHT_SYSTEM: &str = "wsv";
 pub fn console_buttons(system: &str) -> &'static [ConsoleButton] {
     match system {
         "gba" => &GBA,
-        "snes" => &SNES,
+        // melonDS DS reads the DS's buttons where the SNES pad has them.
+        "snes" | "nds" => &SNES,
         "md" => &MD,
         "sms" => &SMS,
         "gg" => &GG,

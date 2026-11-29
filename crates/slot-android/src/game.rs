@@ -36,19 +36,6 @@ pub(crate) fn log_launch_timing(message: &str) {
     eprintln!("SlotKONKR: {message}");
 }
 
-/// An error, at ERROR: some devices' logcat (the Retroid Pocket's) keeps
-/// no app messages below it.
-pub(crate) fn log_error(message: &str) {
-    crate::journal('E', message);
-    #[cfg(target_os = "android")]
-    if let Ok(text) = std::ffi::CString::new(message) {
-        unsafe {
-            __android_log_write(6, c"SlotKONKR".as_ptr(), text.as_ptr());
-        }
-    }
-    #[cfg(not(target_os = "android"))]
-    eprintln!("SlotKONKR: {message}");
-}
 
 // A Link core must NEVER become a standalone emulator after End Link,
 // peer loss or Android sleep. The private GBA state is a multiplayer-only
@@ -1034,6 +1021,18 @@ impl GameSession {
                 } else { "75" });
             }
             Core::BeetleLynx => core.set_option("lynx_rot_screen", "auto"),
+            // The DS: melonDS DS's software renderer (slot. gives cores no
+            // GL context) with its ARM64 JIT, straight into the game. The
+            // real BIOS and firmware from the BIOS folder when they are
+            // there (bios7.bin, bios9.bin, firmware.bin), else its built-in
+            // ones. The touch screen is the panel's own (the pointer),
+            // its cursor shown while touched; the layout is the player's
+            // (Settings > Systems > Nintendo DS > Screens).
+            Core::MelonDsDs => {
+                for (key, value) in crate::nds::options() {
+                    core.set_option(key, value);
+                }
+            }
             // PokeMini runs on its own defaults, as RetroArch starts it (the
             // cart's rumble on the device), its LCD Filter the player's
             // (Settings > Systems > Pokemon mini), and its LCD drawn at the
@@ -1419,7 +1418,8 @@ impl GameSession {
             gambatte_legacy_export, ring,
             rewind: RewindThread::spawn(REWIND_BYTES), rewind_frames: 0,
             frame_count: 0, palette_live, core_kind: which,
-            full_pad: matches!(platform, Platform::Snes | Platform::Md | Platform::Ws | Platform::NeoGeo),
+            full_pad: matches!(platform, Platform::Snes | Platform::Md | Platform::Ws | Platform::NeoGeo
+                | Platform::Nds),
             upright: which == Core::BeetleCygne && ws_upright(rom),
             square_listed: crate::square_games::listed(platform, rom),
             colour: colour_cart(platform, rom),
@@ -1427,7 +1427,7 @@ impl GameSession {
             // pad: their link cable is another console.
             second_player: !platform.handheld() && !matches!(platform,
                 Platform::Gg | Platform::Ngp | Platform::Ws | Platform::Lynx | Platform::Pokemini
-                | Platform::Pico8),
+                | Platform::Pico8 | Platform::Nds),
             port2: 0, layouts: [None, None],
             blending: None, slot_blending: crate::frame_blend::Mode::Off,
             runahead_video: Vec::new(), runahead_size: (0, 0), runahead_state: Vec::new(),
@@ -1435,7 +1435,8 @@ impl GameSession {
             // after it, so a predicted picture would be stale: no Run-Ahead.
             // The player's own PICO-8: a 33 MB state, none while Splore downloads.
             // fake-08's state holds its Lua heap: too heavy to run ahead for PICO-8's games.
-            runahead_unavailable: matches!(which, Core::Bsnes | Core::Pico8 | Core::Fake08),
+            // melonDS DS: a multi-megabyte state and a JIT; run ahead is too heavy.
+            runahead_unavailable: matches!(which, Core::Bsnes | Core::Pico8 | Core::Fake08 | Core::MelonDsDs),
             runahead_rollback_failed: false,
             runahead_discard_confirm: false,
             runahead_probe: RunaheadProbe::default(),
@@ -1593,8 +1594,9 @@ impl GameSession {
         self.last_step_timings.core_us = core_started.elapsed().as_micros() as u64;
         if !advanced { return false; }
         self.frame_count = self.frame_count.wrapping_add(1);
-        // The player's own PICO-8's state is 33 MB: no rewind history.
-        if record_rewind && !self.in_multiplayer() && self.core_kind != Core::Pico8 {
+        // The player's own PICO-8's state is 33 MB, melonDS DS's about 5:
+        // no rewind history.
+        if record_rewind && !self.in_multiplayer() && !matches!(self.core_kind, Core::Pico8 | Core::MelonDsDs) {
             self.rewind_frames += 1;
             if self.rewind_frames >= REWIND_CAPTURE_FRAMES {
                 self.rewind_frames = 0;

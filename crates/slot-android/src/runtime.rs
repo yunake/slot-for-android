@@ -493,7 +493,7 @@ pub(crate) fn uptime_ms() -> i64 {
 }
 
 fn set_error_message(message: &str, detail: &dyn std::fmt::Display) {
-    crate::game::log_error(&format!("{message} ({detail})"));
+    crate::game::log_launch_timing(&format!("{message} ({detail})"));
     set_message(message.into());
 }
 
@@ -625,7 +625,7 @@ enum ShelfOverlay {
     Romm,
 }
 
-const MENU_TEXT: [&str; 189] = [
+const MENU_TEXT: [&str; 191] = [
     "MENU",                             // 0
     "Library",                          // 1
     "Cart Studio",                      // 2
@@ -820,17 +820,19 @@ const MENU_TEXT: [&str; 189] = [
     "Pad",                                // 186, PC Engine: 2 or 6 buttons
     "Vignette",                           // 187, home consoles: darker edges
     "Curvature",                          // 188, home consoles: a curved tube
+    "Nintendo DS",                        // 189, Systems
+    "Screens",                            // 190, Nintendo DS: how its two screens sit
 ];
 
 /// Settings > Systems, top to bottom.
-const SYSTEM_ORDER: [Platform; 15] = [
+const SYSTEM_ORDER: [Platform; 16] = [
     Platform::Gba, Platform::Gbc, Platform::Gb,
     Platform::Nes, Platform::Snes, Platform::Md,
     Platform::Sms, Platform::Gg, Platform::Ngp, Platform::Ws,
     Platform::Lynx, Platform::Pokemini, Platform::Pico8,
-    Platform::NeoGeo, Platform::Pce,
+    Platform::NeoGeo, Platform::Pce, Platform::Nds,
 ];
-const SYSTEM_TITLES: [usize; 15] = [91, 92, 93, 121, 122, 123, 157, 158, 159, 160, 161, 162, 180, 182, 183];
+const SYSTEM_TITLES: [usize; 16] = [91, 92, 93, 121, 122, 123, 157, 158, 159, 160, 161, 162, 180, 182, 183, 189];
 // Special racks follow the supported platforms, not hard-coded GB-era indices.
 const RECENTS_RACK: usize = Platform::ALL.len();
 const FAVORITES_RACK: usize = RECENTS_RACK + 1;
@@ -847,7 +849,7 @@ fn test_carts() -> Vec<slot_store::Cart> {
 /// SETTING_VALUE_NAMES' "OFF".
 const OFF_VALUE: usize = 5;
 /// Every Settings value face, by index: setting_face gives these indices.
-const SETTING_VALUE_NAMES: [&str; 238] = ["2×", "3×", "4×", "6×", "ON", "OFF",
+const SETTING_VALUE_NAMES: [&str; 245] = ["2×", "3×", "4×", "6×", "ON", "OFF",
                               "LCD3x", "Grid", "Dot", "Simpletex",
                               "STANDARD", "RESPONSIVE", "1 FRAME", "2 FRAMES",
                               "DISPLAY SYNC", "TURBO A/B", "A/B",
@@ -934,6 +936,11 @@ const SETTING_VALUE_NAMES: [&str; 238] = ["2×", "3×", "4×", "6×", "ON", "OFF
                                // PICO8_BEZEL_VALUES: PICO-8's Palette overlay
                                // (Pocket and Color are the Game Boy's names).
                                "PALETTE",
+                               // NDS_VALUES: the DS's core, then its Screens
+                               // (settings::NDS_LAYOUTS).
+                               "melonDS DS",
+                               "TOP / BOTTOM", "BOTTOM / TOP", "SIDE BY SIDE", "HYBRID",
+                               "TOP ONLY", "BOTTOM ONLY",
                                // RG Rotate (ROTATE_VALUES on): keep these 21 last.
                                "INSERTED CART", "FULL CART", "LAST FRAME",
                                "DRIFTING SHELF", "LAST PLAYED", "RANDOM CART", "BLACK",
@@ -965,6 +972,8 @@ const SPECIFIC_3_2_VALUES: usize = WATOMSK_3_2_VALUES + 3;
 const CRT_LINE_VALUES: usize = SPECIFIC_3_2_VALUES + 5;
 /// PICO-8's Palette overlay, after the CRT line's twenty.
 const PICO8_BEZEL_VALUES: usize = CRT_LINE_VALUES + 20;
+/// The DS's core's name, then its Screens, after PICO-8's Palette.
+const NDS_VALUES: usize = PICO8_BEZEL_VALUES + 1;
 
 fn crt_line_value(code: u8) -> usize {
     match crate::settings::crt_level(code) {
@@ -1248,6 +1257,9 @@ fn setting_face(key: usize, settings: &Settings, scoped: &Settings,
         crate::settings::SHADER_GG_KEY => shader(scoped.shader_gg),
         crate::settings::SHADER_NEOGEO_KEY => shader(scoped.shader_neogeo),
         crate::settings::SHADER_PCE_KEY => shader(scoped.shader_pce),
+        crate::settings::SHADER_NDS_KEY => shader(scoped.shader_nds),
+        crate::settings::NDS_LAYOUT_KEY =>
+            NDS_VALUES + 1 + usize::from(scoped.nds_layout).min(crate::settings::NDS_LAYOUTS.len() - 1),
         // Auto, AES, MVS, Universe BIOS; AES without aes.zip says so (the
         // game then starts on the MVS BIOS).
         crate::settings::NEOGEO_BIOS_KEY => match scoped.neogeo_bios.min(3) {
@@ -1265,7 +1277,7 @@ fn setting_face(key: usize, settings: &Settings, scoped: &Settings,
         46 => bezel_value(scoped.bezel_md),
         crate::settings::BEZEL_SMS_KEY..=crate::settings::BEZEL_POKEMINI_KEY
         | crate::settings::BEZEL_NEOGEO_KEY | crate::settings::BEZEL_PCE_KEY
-        | crate::settings::BEZEL_PICO8_KEY =>
+        | crate::settings::BEZEL_PICO8_KEY | crate::settings::BEZEL_NDS_KEY =>
             bezel_value(scoped.bezel_for(Settings::bezel_platform(key)?)),
         crate::settings::NEOGEO_REGION_KEY => SPECIFIC_3_2_VALUES + usize::from(scoped.neogeo_region.min(2)),
         crate::settings::PCE_PAD_KEY => SPECIFIC_3_2_VALUES + 3 + usize::from(scoped.pce_six_buttons),
@@ -1318,7 +1330,7 @@ fn setting_face(key: usize, settings: &Settings, scoped: &Settings,
         | crate::settings::BLENDING_NGP_KEY | crate::settings::BLENDING_WS_KEY
         | crate::settings::BLENDING_LYNX_KEY | crate::settings::BLENDING_POKEMINI_KEY
         | crate::settings::BLENDING_PICO8_KEY | crate::settings::BLENDING_NEOGEO_KEY
-        | crate::settings::BLENDING_PCE_KEY => {
+        | crate::settings::BLENDING_PCE_KEY | crate::settings::BLENDING_NDS_KEY => {
             match scoped.blending_for(Settings::blending_platform(key)?) {
                 crate::settings::Blending::Off => 5,
                 crate::settings::Blending::Mix => 96,
@@ -1455,6 +1467,7 @@ fn core_value(core: Core) -> usize {
         Core::Fake08 => PICO8_CORE_VALUES, Core::Pico8 => PICO8_CORE_VALUES + 1,
         Core::FbNeo => NEOGEO_PCE_CORE_VALUES, Core::Geolith => NEOGEO_PCE_CORE_VALUES + 1,
         Core::BeetlePceFast => NEOGEO_PCE_CORE_VALUES + 2, Core::BeetlePce => NEOGEO_PCE_CORE_VALUES + 3,
+        Core::MelonDsDs => NDS_VALUES,
         other => 70 + other.index() - Core::Fceumm.index(),
     }
 }
@@ -6909,6 +6922,10 @@ impl Engine {
             (Platform::NeoGeo|Platform::Pce,true) if fits=>&[124,90],
             (Platform::NeoGeo|Platform::Pce,false)=>&[120,124],
             (Platform::NeoGeo|Platform::Pce,true)=>&[120,124,90],
+            // The DS has no overlays: Screen Size unless the panel fits,
+            // then Shader; its Screens follow in extra_rows.
+            (Platform::Nds,_) if fits=>&[124],
+            (Platform::Nds,_)=>&[120,124],
         }
     }
     fn screen_keys(platform: Platform)-> &'static [usize] {
@@ -6964,6 +6981,8 @@ impl Engine {
             (Platform::NeoGeo,true)=>&[SCREEN_SIZE_KEY,SHADER_NEOGEO_KEY,BEZEL_NEOGEO_KEY],
             (Platform::Pce,false)=>&[SCREEN_SIZE_KEY,SHADER_PCE_KEY],
             (Platform::Pce,true)=>&[SCREEN_SIZE_KEY,SHADER_PCE_KEY,BEZEL_PCE_KEY],
+            (Platform::Nds,_) if fits=>&[crate::settings::SHADER_NDS_KEY],
+            (Platform::Nds,_)=>&[SCREEN_SIZE_KEY,crate::settings::SHADER_NDS_KEY],
         }
     }
     // Settings > Systems opens with the system's default core, then its
@@ -7006,6 +7025,8 @@ impl Engine {
             Platform::Ws => (vec![171], vec![WS_PALETTE_KEY]),
             Platform::Pokemini => (vec![163, 172, 166, 170],
                 vec![POKEMINI_FILTER_KEY, POKEMINI_PALETTE_KEY, POKEMINI_LCD_MODE_KEY, POKEMINI_SHAKE_KEY]),
+            // How the DS's two screens sit, changed live.
+            Platform::Nds => (vec![190], vec![crate::settings::NDS_LAYOUT_KEY]),
             _ => (Vec::new(), Vec::new()),
         };
         if !in_game {
@@ -7204,6 +7225,9 @@ impl Engine {
             (Platform::Pce,true,true)=>&[118,124,90],
             (Platform::Pce,false,false)=>&[118,120,124],
             (Platform::Pce,false,true)=>&[118,120,124,90],
+            // One core: no Default Core row (as the Neo Geo's FinalBurn Neo).
+            (Platform::Nds,true,_)=>&[124],
+            (Platform::Nds,false,_)=>&[120,124],
         }
     }
     fn system_keys(platform: Platform)-> &'static [usize] {
@@ -7261,6 +7285,8 @@ impl Engine {
             (Platform::Pce,true,true)=>&[CORE_PCE_KEY,SHADER_PCE_KEY,BEZEL_PCE_KEY],
             (Platform::Pce,false,false)=>&[CORE_PCE_KEY,SCREEN_SIZE_KEY,SHADER_PCE_KEY],
             (Platform::Pce,false,true)=>&[CORE_PCE_KEY,SCREEN_SIZE_KEY,SHADER_PCE_KEY,BEZEL_PCE_KEY],
+            (Platform::Nds,true,_)=>&[crate::settings::SHADER_NDS_KEY],
+            (Platform::Nds,false,_)=>&[SCREEN_SIZE_KEY,crate::settings::SHADER_NDS_KEY],
         }
     }
     fn core_key_platform(key:usize)->Option<Platform> {
@@ -7576,7 +7602,7 @@ impl Engine {
         if !save_profile_later(profile, &uri, core) { return; }
         self.game_emulation=Some(profile);
         if (crate::settings::POKEMINI_FILTER_KEY..=crate::settings::POKEMINI_SHAKE_KEY).contains(&key)
-            || key == crate::settings::LEFT_BAR_NES_KEY {
+            || key == crate::settings::LEFT_BAR_NES_KEY || key == crate::settings::NDS_LAYOUT_KEY {
             // The core takes the game's own values at its next frame.
             let extras=crate::settings::CoreExtras::of(&self.game_settings());
             if let Some(session)=self.game.as_mut() { session.apply_core_extras(extras,platform); }
@@ -7587,7 +7613,8 @@ impl Engine {
             crate::settings::SHADER_SMS_KEY|crate::settings::SHADER_GG_KEY
             |crate::settings::SHADER_NGP_KEY|crate::settings::SHADER_WS_KEY
             |crate::settings::SHADER_LYNX_KEY|crate::settings::SHADER_POKEMINI_KEY
-            |crate::settings::SHADER_PICO8_KEY|SHADER_NEOGEO_KEY|SHADER_PCE_KEY)
+            |crate::settings::SHADER_PICO8_KEY|SHADER_NEOGEO_KEY|SHADER_PCE_KEY
+            |crate::settings::SHADER_NDS_KEY)
             || Settings::crt_platform(key).is_some() {
             self.apply_game_look();
         }
@@ -9175,10 +9202,10 @@ impl Engine {
         Settings::lcd_effect_platform(key).is_some()
             || matches!(key, SPRITE_LIMIT_SMS_KEY | SPRITE_LIMIT_GG_KEY | LEFT_BAR_SMS_KEY | LEFT_BAR_NES_KEY
             | WS_PALETTE_KEY
-            | POKEMINI_PALETTE_KEY | POKEMINI_FILTER_KEY | POKEMINI_LCD_MODE_KEY)
+            | POKEMINI_PALETTE_KEY | POKEMINI_FILTER_KEY | POKEMINI_LCD_MODE_KEY | NDS_LAYOUT_KEY)
             || (SHADER_SMS_KEY..=SHADER_GG_KEY).contains(&key)
             || matches!(key, SHADER_NGP_KEY | SHADER_WS_KEY | SHADER_LYNX_KEY | SHADER_POKEMINI_KEY | SHADER_PICO8_KEY
-                | SHADER_NEOGEO_KEY | SHADER_PCE_KEY)
+                | SHADER_NEOGEO_KEY | SHADER_PCE_KEY | SHADER_NDS_KEY)
     }
     fn screen_page_sizes(&self) -> bool {
         !video_mode::screen_fits(self.current_cart_platform(), panel_size())
@@ -11568,7 +11595,7 @@ const SOLO_NO_CHEATS_PAUSE_ROWS: &[PauseRow] = &[
 ];
 fn multiplayer_offered(platform: Platform) -> bool {
     !matches!(platform, Platform::Gg | Platform::Ngp | Platform::Ws | Platform::Lynx | Platform::Pokemini
-        | Platform::Pico8)
+        | Platform::Pico8 | Platform::Nds)
 }
 /// A core that plays Multiplayer: the home consoles' netplay cores and the
 /// handhelds' Link cores. Not bsnes nor Gearsystem (3.2.0-beta11 audit).
@@ -11581,7 +11608,7 @@ fn core_has_multiplayer(core: Core) -> bool {
 /// have no cheat pack yet.
 fn cheats_offered(platform: Platform) -> bool {
     !matches!(platform, Platform::Ngp | Platform::Lynx | Platform::Pokemini | Platform::Pico8
-        | Platform::NeoGeo | Platform::Pce)
+        | Platform::NeoGeo | Platform::Pce | Platform::Nds)
 }
 /// A system one of whose cores makes the handheld rumble (mGBA, gpSP,
 /// Gambatte, PokeDaisy, PokeMini ask for rumble; the others never do).
@@ -11589,9 +11616,10 @@ fn rumble_offered(platform: Platform) -> bool {
     matches!(platform, Platform::Gb | Platform::Gbc | Platform::Gba | Platform::Pokemini)
 }
 /// A core that never runs ahead: bsnes (its first frame after a load),
-/// PokeDaisy (its map past the edges), PICO-8's two (their states' size).
+/// PokeDaisy (its map past the edges), PICO-8's two and melonDS DS (their
+/// states' size).
 fn core_runs_ahead(core: Core) -> bool {
-    !matches!(core, Core::Bsnes | Core::PokeDaisy | Core::Pico8 | Core::Fake08)
+    !matches!(core, Core::Bsnes | Core::PokeDaisy | Core::Pico8 | Core::Fake08 | Core::MelonDsDs)
 }
 /// The paused game's Emulation page: rows and the Settings key of each,
 /// one for one (3.2.0-beta9 drew Run-Ahead's value under two rows).
@@ -11604,11 +11632,11 @@ fn pause_emulation_page(core: Option<Core>, platform: Platform, solar: bool, mot
     page.into_iter().unzip()
 }
 /// The paused game's Gameplay page: no Rumble where no core rumbles, no
-/// Rewind on the player's own PICO-8 (its 33 MB state).
+/// Rewind on the player's own PICO-8 nor on melonDS DS (their states' size).
 fn pause_gameplay_page(core: Option<Core>, platform: Platform) -> (Vec<usize>, Vec<usize>) {
     GAMEPLAY_ROWS.into_iter().zip(GAMEPLAY_KEYS)
         .filter(|&(label, _)| label != 30 || rumble_offered(platform))
-        .filter(|&(label, _)| label != 37 || core != Some(Core::Pico8))
+        .filter(|&(label, _)| label != 37 || !matches!(core, Some(Core::Pico8 | Core::MelonDsDs)))
         .unzip()
 }
 fn pause_rows(linked: bool, requires_relaunch: bool, offered: bool) -> &'static [PauseRow] {
@@ -12344,7 +12372,7 @@ mod settings_value_tests {
     fn every_core_and_bezel_has_a_name() {
         for core in Core::ALL {
             assert!(core_value(core) < SETTING_VALUE_NAMES.len(), "{core:?}");
-            if matches!(core, Core::Fake08 | Core::Pico8) {
+            if matches!(core, Core::Fake08 | Core::Pico8 | Core::MelonDsDs) {
                 assert_eq!(SETTING_VALUE_NAMES[core_value(core)], core.text(), "{core:?}");
             }
         }

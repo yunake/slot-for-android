@@ -43,16 +43,19 @@ pub enum Core {
     BeetlePceFast,
     /// Beetle PCE (Mednafen's pce): the SuperGrafx too.
     BeetlePce,
+    /// melonDS DS (JesseTG/melonds-ds, GPL-3): the Nintendo DS.
+    MelonDsDs,
 }
 
 impl Core {
-    pub const ALL: [Core; 23] = [
+    pub const ALL: [Core; 24] = [
         Core::Mgba, Core::Gpsp, Core::Gambatte,
         Core::Fceumm, Core::Nestopia, Core::Snes9x, Core::Bsnes,
         Core::GenesisPlusGx, Core::Picodrive,
         Core::Neopop, Core::Race, Core::Gearsystem, Core::Handy, Core::BeetleLynx,
         Core::BeetleCygne, Core::PokeMini, Core::PokeDaisy, Core::Fake08, Core::Pico8,
         Core::FbNeo, Core::Geolith, Core::BeetlePceFast, Core::BeetlePce,
+        Core::MelonDsDs,
     ];
 
     /// libretro's own core name: lib{as_str}_libretro.so, and the key
@@ -82,6 +85,7 @@ impl Core {
             Core::Geolith => "geolith",
             Core::BeetlePceFast => "mednafen_pce_fast",
             Core::BeetlePce => "mednafen_pce",
+            Core::MelonDsDs => "melondsds",
         }
     }
 
@@ -125,6 +129,7 @@ impl Core {
             Core::Geolith => "Geolith",
             Core::BeetlePceFast => "Beetle PCE Fast",
             Core::BeetlePce => "Beetle PCE",
+            Core::MelonDsDs => "melonDS DS",
         }
     }
 
@@ -175,7 +180,7 @@ impl Core {
         match self {
             Core::Mgba | Core::Fceumm | Core::Snes9x | Core::GenesisPlusGx
             | Core::Neopop | Core::Handy | Core::BeetleCygne | Core::PokeMini | Core::Fake08
-            | Core::FbNeo | Core::BeetlePceFast => 0,
+            | Core::FbNeo | Core::BeetlePceFast | Core::MelonDsDs => 0,
             Core::Gpsp | Core::Gambatte | Core::Nestopia | Core::Bsnes | Core::Picodrive
             | Core::Race | Core::Gearsystem | Core::BeetleLynx | Core::Pico8
             | Core::Geolith | Core::BeetlePce => 1,
