@@ -11632,11 +11632,11 @@ fn pause_emulation_page(core: Option<Core>, platform: Platform, solar: bool, mot
     page.into_iter().unzip()
 }
 /// The paused game's Gameplay page: no Rumble where no core rumbles, no
-/// Rewind on the player's own PICO-8 nor on melonDS DS (their states' size).
+/// Rewind on the player's own PICO-8 (its 33 MB state).
 fn pause_gameplay_page(core: Option<Core>, platform: Platform) -> (Vec<usize>, Vec<usize>) {
     GAMEPLAY_ROWS.into_iter().zip(GAMEPLAY_KEYS)
         .filter(|&(label, _)| label != 30 || rumble_offered(platform))
-        .filter(|&(label, _)| label != 37 || !matches!(core, Some(Core::Pico8 | Core::MelonDsDs)))
+        .filter(|&(label, _)| label != 37 || core != Some(Core::Pico8))
         .unzip()
 }
 fn pause_rows(linked: bool, requires_relaunch: bool, offered: bool) -> &'static [PauseRow] {

@@ -67,6 +67,7 @@ fn a_paused_game_offers_only_what_its_core_does() {
     // Rewind: not on the player's own PICO-8.
     assert!(!pause_gameplay_page(Some(Core::Pico8), Platform::Pico8).0.contains(&37));
     assert!(pause_gameplay_page(Some(Core::Fake08), Platform::Pico8).0.contains(&37));
+    assert!(pause_gameplay_page(Some(Core::MelonDsDs), Platform::Nds).0.contains(&37));
     // Multiplayer: not on bsnes nor Gearsystem.
     assert!(!core_has_multiplayer(Core::Bsnes) && !core_has_multiplayer(Core::Gearsystem));
     for core in [Core::Snes9x, Core::Fceumm, Core::Nestopia, Core::GenesisPlusGx, Core::Picodrive,
