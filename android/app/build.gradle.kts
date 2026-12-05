@@ -10,6 +10,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
+        manifestPlaceholders["appLabel"] = "slot."
         applicationId = "fyi.slot.konkr"
         minSdk = 31
         targetSdk = 32
@@ -44,6 +45,8 @@ android {
         getByName("debug") {
             applicationIdSuffix = ".diag"
             versionNameSuffix = "-mac-lab"
+            // Tell this build apart from the official slot. in the launcher.
+            manifestPlaceholders["appLabel"] = "slot. NDS"
             isDebuggable = true
         }
     }
