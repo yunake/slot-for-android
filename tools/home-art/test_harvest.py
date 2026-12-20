@@ -70,6 +70,31 @@ def label_regions(platform, filename, region='', maker=''):
     return EUROPE + ['us', 'wor', 'ss']
 
 
+NEW_LABEL_PLATFORMS = {'SMS', 'GG', 'NGP', 'WS', 'LYNX', 'POKEMINI', 'PCE', 'NEOGEO', 'NDS'}
+
+
+def box_regions(platform, filename, region='', maker=''):
+    """HomeCartLabels.labelRegions for the systems whose boxes are kept (the 3.0 systems'
+    branch too)."""
+    regions = name_regions(filename)
+    japan_only = (regions[0] and not regions[1] and not regions[2]) if regions else region == 'J'
+    usa_only = bool(regions and regions[1] and not regions[2])
+    if platform in NEW_LABEL_PLATFORMS:
+        west = ['us', 'wor'] + EUROPE if usa_only else EUROPE + ['us', 'wor']
+        return ['jp'] + west + ['asi', 'kr', 'ss'] if japan_only else west + ['ss', 'jp', 'asi', 'kr']
+    return label_regions(platform, filename, region, maker)
+
+
+def app_box(medias, platform, filename, region='', maker=''):
+    """HomeCartLabels.medias + boxes: the first box the app tries."""
+    medias = [m for m in medias if str(m.get('url', '')).startswith('https://')]
+    for r in box_regions(platform, filename, region, maker):
+        for m in medias:
+            if m.get('type') == harvest.BOX and m.get('region') == r:
+                return m
+    return None
+
+
 def app_pick(medias, platform, filename, region='', maker=''):
     """HomeCartLabels.medias + pick: only https urls count."""
     medias = [m for m in medias if str(m.get('url', '')).startswith('https://')]
@@ -157,6 +182,36 @@ class StoredSetIsEquivalentTests(unittest.TestCase):
                         checked += 1
         self.assertGreater(checked, 1_000_000)
 
+    def test_every_first_box_survives_selection(self):
+        rng = random.Random(20261220)
+        checked = 0
+        for _ in range(3000):
+            medias = [{'type': rng.choice(KINDS), 'region': rng.choice(REGIONS + ['asi', 'kr']),
+                       'url': ('https://ss/' if rng.random() > 0.05 else 'http://ss/') + str(i)}
+                      for i in range(rng.randint(0, 12))]
+            for platform in ('NES', 'SNES', 'MD', 'GG', 'NGP', 'LYNX', 'NDS', 'PCE'):
+                kept = harvest.select(platform, 'Game', medias)
+                for name in NAMES:
+                    for region, maker in SHELL_INPUTS:
+                        filename = name + '.rom'
+                        full = app_box(medias, platform, filename, region, maker)
+                        stored = app_box(kept, platform, filename, region, maker)
+                        self.assertIs(full, stored, (platform, filename, region, maker, medias))
+                        checked += 1
+        self.assertGreater(checked, 400_000)
+
+    def test_boxes_are_kept_only_where_the_app_offers_them(self):
+        medias = [{'type': harvest.BOX, 'region': r, 'url': f'https://ss/box-{r}'} for r in REGIONS]
+        kept = [m['region'] for m in harvest.select('NDS', 'Game (USA)', medias)]
+        self.assertEqual(['us', 'wor', 'eu', 'jp', 'ss', 'kr'], kept)
+        for platform in ('GB', 'GBC', 'GBA', 'SMS', 'WS', 'POKEMINI', 'NEOGEO', '32X', 'N64'):
+            self.assertEqual([], [m for m in harvest.select(platform, 'Game (USA)', medias)
+                                  if m['type'] == harvest.BOX], platform)
+        # Every system Settings offers BOX ART for, by the art set's keys.
+        self.assertEqual({'NES', 'SNES', 'MD', 'GG', 'NGP', 'NGPC', 'LYNX', 'PCE', 'NDS'},
+                         harvest.BOX_PLATFORMS)
+        self.assertTrue(harvest.BOX_PLATFORMS <= harvest.HOME)
+
     def test_selection_keeps_one_label_per_family_at_most(self):
         medias = [{'type': t, 'region': r, 'url': f'https://ss/{t}/{r}'}
                   for t in ('support-texture', 'support-2D') for r in REGIONS]
@@ -194,7 +249,7 @@ class HandheldAndLogoTests(unittest.TestCase):
         self.assertEqual(['tex-us', 'wheel-wor'], self.urls(harvest.select('GB', 'Hack', self.MEDIAS)))
 
     def test_a_home_cart_keeps_every_shells_scan_and_a_logo(self):
-        self.assertEqual(['tex-us', 'tex-eu', 'tex-jp', 'wheel-wor'],
+        self.assertEqual(['tex-us', 'tex-eu', 'tex-jp', 'box', 'wheel-wor'],
                          self.urls(harvest.select('SNES', 'Game (USA)', self.MEDIAS)))
 
     def test_regions_follow_the_dump(self):
