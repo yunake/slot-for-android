@@ -36,6 +36,15 @@ internal fun MainActivity.folderArtworkIn() {
 }
 
 internal fun MainActivity.startAutoCartLabels() {
+    // What Settings > Systems > Labels says now, before any pass reads it;
+    // nothing before slot. has read it, or a pass would cut box labels back.
+    val boxArt = nativeBoxArtLabels()
+    if (boxArt == null) {
+        uiHandler.removeCallbacks(labelsAfterFolder)
+        uiHandler.postDelayed(labelsAfterFolder, 2_000L)
+        return
+    }
+    BoxArtLabels.systems = BoxArtLabels.parse(boxArt)
     if (!autoLabelsMayRun()) return
     // A new handheld's labels come from its slot. folder first; only
     // those it hasn't are searched for (3.0.1-beta11).
@@ -259,6 +268,16 @@ internal fun MainActivity.requestStudioArt() {
         val art = ownStudioArt(uri)
         nativeStudioArt(uri, art.first, art.second, 0, "")
     }
+}
+
+/** Settings > Systems > Labels changed (or slot. started): which systems'
+ *  automatic labels come from the box, then a pass that cuts them again. */
+internal fun MainActivity.labelSourceChanged() {
+    // The carts this session already labelled are looked at again (their
+    // cut changed), from the art set first, as at start.
+    HomeCartLabels.resetForRefresh()
+    autoLabelsOwnPassDone = false
+    startAutoCartLabels()
 }
 
 /** A cart's own real label (as the automatic labels prepare it) and logo. */

@@ -32,6 +32,7 @@ impl Engine {
         settings.bezels_3_2_2_by_room(size);
         crate::settings::CoreExtras::store(&settings);
         ANDROID_OPTIONS.store(crate::settings::android_options(&settings, slot_cap_device(), slot_cap_centre()), Ordering::Release);
+        *BOX_ART_LABELS.lock().unwrap_or_else(|e| e.into_inner()) = Some(settings.box_art_list());
         // General's wallpaper too (a blur takes a moment): Default's mosaic
         // follows the shelf on screen, not known yet, and is made once the
         // engine is (with_shelf_wallpapers).

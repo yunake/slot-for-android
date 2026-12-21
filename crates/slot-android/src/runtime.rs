@@ -182,6 +182,13 @@ pub(crate) static ANDROID_PICTURE: Mutex<Option<(Vec<u8>, u32, u32)>> = Mutex::n
 /// UI_ACTION: the Android games listed again, Android's accessibility
 /// settings (the MODE button's service), Android's Home app setting.
 const ANDROID_GAMES_ACTION: i32 = 100;
+/// UI_ACTION: a system's Labels changed: Android cuts its automatic labels
+/// again from the box or the real label (HomeCartLabels).
+const LABEL_SOURCE_ACTION: i32 = 110;
+/// The systems whose automatic labels are cut from the box
+/// (Settings::box_art_list), for Android's label passes; None until the
+/// settings are read, when no pass may run (it would cut them back).
+pub(crate) static BOX_ART_LABELS: Mutex<Option<String>> = Mutex::new(None);
 const ANDROID_MODE_ACTION: i32 = 101;
 const ANDROID_HOME_ACTION: i32 = 102;
 /// The Home app's name when it isn't slot. ("" unknown or none chosen).
@@ -699,7 +706,7 @@ enum ShelfOverlay {
     Apps,
 }
 
-const MENU_TEXT: [&str; 205] = [
+const MENU_TEXT: [&str; 206] = [
     "MENU",                             // 0
     "Library",                          // 1
     "Cart Studio",                      // 2
@@ -910,6 +917,7 @@ const MENU_TEXT: [&str; 205] = [
     "Slot Cap Hold",                      // 202, Android: the slot cap held, and SELECT+START
     "Nintendo DS",                        // 203, Systems
     "Screens",                            // 204, Nintendo DS: how its two screens sit
+    "Labels",                             // 205, Systems: real labels or the box's front
 ];
 
 /// Settings > Systems, top to bottom: the shelves' own order.
@@ -966,7 +974,7 @@ fn test_carts() -> Vec<slot_store::Cart> {
 /// SETTING_VALUE_NAMES' "OFF".
 const OFF_VALUE: usize = 5;
 /// Every Settings value face, by index: setting_face gives these indices.
-const SETTING_VALUE_NAMES: [&str; 255] = ["2×", "3×", "4×", "6×", "ON", "OFF",
+const SETTING_VALUE_NAMES: [&str; 257] = ["2×", "3×", "4×", "6×", "ON", "OFF",
                               "LCD3x", "Grid", "Dot", "Simpletex",
                               "STANDARD", "RESPONSIVE", "1 FRAME", "2 FRAMES",
                               "DISPLAY SYNC", "TURBO A/B", "A/B",
@@ -1063,6 +1071,8 @@ const SETTING_VALUE_NAMES: [&str; 255] = ["2×", "3×", "4×", "6×", "ON", "OFF
                                "melonDS DS",
                                "TOP / BOTTOM", "BOTTOM / TOP", "SIDE BY SIDE", "HYBRID",
                                "TOP ONLY", "BOTTOM ONLY", "DSperate",
+                               // LABEL_SOURCE_VALUES: Settings > Systems > Labels.
+                               "CARD LABEL", "BOX ART",
                                // CART_SHADOW_VALUES: Interface > Cart Shadow's levels after OFF.
                                "SOFT", "MEDIUM", "STRONG",
                                // RG Rotate (ROTATE_VALUES on): keep these 21 last.
@@ -1103,6 +1113,8 @@ const SLOT_VALUE: usize = 46;
 /// The DS's core's name, then its Screens (settings::NDS_LAYOUTS), after
 /// Android's six.
 const NDS_VALUES: usize = ANDROID_VALUES + 6;
+/// Settings > Systems > Labels: CARD LABEL, BOX ART, after the DS's eight.
+const LABEL_SOURCE_VALUES: usize = NDS_VALUES + 8;
 
 fn crt_line_value(code: u8) -> usize {
     match crate::settings::crt_level(code) {
@@ -1416,6 +1428,8 @@ fn setting_face(key: usize, settings: &Settings, scoped: &Settings,
         crate::settings::SHADER_NEOGEO_KEY => shader(scoped.shader_neogeo),
         crate::settings::SHADER_PCE_KEY => shader(scoped.shader_pce),
         crate::settings::SHADER_NDS_KEY => shader(scoped.shader_nds),
+        crate::settings::LABEL_SOURCE_FIRST_KEY..=crate::settings::LABEL_SOURCE_LAST_KEY =>
+            LABEL_SOURCE_VALUES + usize::from(settings.box_art_label(crate::settings::label_source_platform(key)?)),
         crate::settings::NDS_LAYOUT_KEY =>
             NDS_VALUES + 1 + usize::from(crate::settings::nds_layout(scoped.nds_layout)),
         // Auto, AES, MVS, Universe BIOS; AES without aes.zip says so (the

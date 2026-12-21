@@ -251,6 +251,9 @@ open class MainActivity : Activity() {
     external fun nativePollCartLabelUri(): String?
     external fun nativeWallpaperTarget(): String?
     external fun nativeReloadCartLabel(uri: String)
+    /** The systems whose automatic labels come from the box, comma-separated;
+     *  null until slot. has read its settings. */
+    external fun nativeBoxArtLabels(): String?
     external fun nativeStudioArt(uri: String, real: ByteArray?, logo: ByteArray?, kind: Int, name: String)
     // Library > RomM (RommPage.kt and runtime/romm.rs).
     external fun nativePollRommRequest(): String?
@@ -740,6 +743,7 @@ open class MainActivity : Activity() {
                 62 -> if (::lidCover.isInitialized) lidCover.openLockSettings()
                 30 -> requestStudioArt()
                 32 -> requestStudioGameArt(1)
+                110 -> labelSourceChanged()
                 33 -> requestStudioPicture()
                 104 -> appsCommands()
                 100, 101, 102, 103 -> androidGamesAction(action)

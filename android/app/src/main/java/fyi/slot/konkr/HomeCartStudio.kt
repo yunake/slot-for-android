@@ -20,7 +20,7 @@ internal fun HomeCartLabels.studioArt(context: Context, uri: String): Pair<ByteA
     val crcs = listOfNotNull(whole, bare).distinct()
     val rom = try { withDumpRegion(context, listed, crcs) } catch (_: Exception) { listed }
     var real: ByteArray? = try {
-        ownLabel(context, rom, crcs)?.let { (media, bytes) -> labelPng(bytes, media, rom) }
+        ownLabel(context, rom, crcs, box = false)?.let { (media, bytes) -> labelPng(bytes, media, rom) }
     } catch (error: Exception) {
         Log.w(TAG, "Own art set lookup failed for Cart Studio", error); null
     }

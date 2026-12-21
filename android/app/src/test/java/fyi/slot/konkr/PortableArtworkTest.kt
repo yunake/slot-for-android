@@ -16,6 +16,9 @@ class PortableArtworkTest {
         assertTrue(FolderSync.travels("ArtworkHistory/gb-miss/0123456789abcdef.txt"))
         assertTrue(FolderSync.travels("home-real-labels/ABCDEF01.png"))
         assertFalse(FolderSync.travels("home-real-labels/done.json"))
+        // Box labels' last automatic cut travels too.
+        assertTrue(FolderSync.travels("home-box-labels/ABCDEF01.png"))
+        assertFalse(FolderSync.travels("home-box-labels/done.json"))
         assertFalse(FolderSync.travels("home-labels-v1.json"))
         assertFalse(FolderSync.travels("AutoLabels/no-official-label.txt"))
         assertFalse(FolderSync.travels("ArtworkHistory/home-cut/0123456789abcdef.txt.bak"))

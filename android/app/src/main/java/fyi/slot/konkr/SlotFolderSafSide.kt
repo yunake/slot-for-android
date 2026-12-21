@@ -162,7 +162,8 @@ internal class SafSide(private val context: Context, private val tree: Uri, priv
     }
     private var listed = false
     /** Pictures, written straight when new (see write). */
-    private val DIRECT = listOf("Labels/", "ArtNames/", "Studio/", "Wallpapers/", "home-real-labels/", "ArtworkHistory/")
+    private val DIRECT = listOf("Labels/", "ArtNames/", "Studio/", "Wallpapers/", "home-real-labels/", "home-box-labels/",
+        "ArtworkHistory/")
 
     private fun dirOf(path: String): String = folderFor(path, root, dirs) { above, name ->
         val key = above to name

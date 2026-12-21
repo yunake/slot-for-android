@@ -180,6 +180,17 @@ internal fun HomeCartLabels.pick(medias: List<Media>, rom: Rom): Media? {
     }
 }
 
+/** The front boxes to cut a label from, best first: the dump's region,
+ *  then the regions whose labels suit its shell (labelRegions), so a box
+ *  is never another region's cart; several of one region (an alternative
+ *  box) in the order listed. Empty where the shell has no well to fit. */
+internal fun HomeCartLabels.boxes(medias: List<Media>, rom: Rom): List<Media> {
+    if (BoxArtLabels.wellAspect(shell(rom)) == null) return emptyList()
+    return labelRegions(rom).flatMap { region ->
+        medias.filter { it.type == BoxArtLabels.BOX && it.region == region }
+    }.distinctBy { it.url }
+}
+
 internal fun HomeCartLabels.medias(json: JSONObject): List<Media> {
     val list = json.optJSONObject("response")?.optJSONObject("jeu")
         ?.optJSONArray("medias") ?: return emptyList()

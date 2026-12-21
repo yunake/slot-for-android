@@ -201,7 +201,7 @@ internal object FolderSync {
 
     private val LAUNCH_ONLY = listOf("Saves/", "States/", "Cheats/", "CustomCheats/", "GameEmulation/")
     /** Files the shelves take in place, without a rebuild (beta19). */
-    private val LABEL_DIRS = listOf("Labels/", "ArtNames/", "ArtworkHistory/", "home-real-labels/")
+    private val LABEL_DIRS = listOf("Labels/", "ArtNames/", "ArtworkHistory/", "home-real-labels/", "home-box-labels/")
     private val SHELF_FILES = setOf("library-organizer.json", "library-organizer-local.json",
         "konkr-favorites.json", "konkr-recents.json")
 
@@ -315,7 +315,7 @@ internal object FolderSync {
             val pool = comparisons ?: return
             if (at < comparedThrough) return
             val dir = paths[at].substringBefore('/')
-            if (dir !in setOf("Labels", "ArtworkHistory", "home-real-labels")) return
+            if (dir !in setOf("Labels", "ArtworkHistory", "home-real-labels", "home-box-labels")) return
             val end = (at + 16).coerceAtMost(paths.size)
             val group = paths.subList(at, end).takeWhile { it.substringBefore('/') == dir }
             comparedThrough = at + group.size
@@ -573,7 +573,7 @@ internal object FolderSync {
     /** Folders that travel whole. */
     private val TRAVELLING_DIRS = listOf("Saves", "States", "Labels", "Studio", "GameEmulation",
         "Cheats", "CustomCheats", "Wallpapers", "ArtNames", "Overlays", "Shaders", "Themes")
-    private val ARTWORK_DIRS = setOf("Labels", "ArtNames", "ArtworkHistory", "home-real-labels")
+    private val ARTWORK_DIRS = setOf("Labels", "ArtNames", "ArtworkHistory", "home-real-labels", "home-box-labels")
     private val SAVE_DIRS = setOf("Saves", "States")
     private val LOOK_DIRS = setOf("Overlays", "Shaders", "Themes")
     private val LAUNCH_DIRS = LAUNCH_ONLY.map { it.trimEnd('/') }.toSet()

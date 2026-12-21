@@ -265,6 +265,12 @@ pub struct Settings {
     /// two screens out (NDS_LAYOUTS), Top / Bottom by default.
     #[serde(default)]
     pub nds_layout: u8,
+    /// Settings > Systems > <system> > Labels: the systems whose automatic
+    /// labels are cut from the game's front box instead of the cart's own
+    /// label (BOX_ART_PLATFORMS, by Platform::dir_name). Empty: real labels
+    /// everywhere, as before.
+    #[serde(default)]
+    pub box_art_labels: Vec<String>,
     /// Vignette and Curvature of the home consoles' picture, one per
     /// CRT_PLATFORMS system, over every shader (Siham 2026-11-27): a code
     /// (crt_level) for one line from -10 to +10, 0 off, 1-10 GDV's at
@@ -462,7 +468,7 @@ impl Default for Settings {
             pokemini_no_shake: false, neogeo_bios: 0, neogeo_region: 1, pce_six_buttons: false,
             android_auto: true, android_all_apps: false, android_close_on_eject: false,
             android_slot_press: PRESS_DEFAULT,
-            android_hide_recents: false, nds_layout: 0,
+            android_hide_recents: false, nds_layout: 0, box_art_labels: Vec::new(),
             crt_vignette: [0; 6], crt_curvature: [0; 6],
             nes_audio_filter: false, md_fm_nuked: false, ws_audio_filter: false,
             gb_palette_twb64: false, gb_overlays_watomsk: false,
@@ -1340,6 +1346,11 @@ impl Settings {
                 let Some(platform) = Self::shader_platform(key) else { return false };
                 self.step_shader(platform, right);
             }
+            k if label_source_platform(k).is_some() => {
+                let Some(platform) = label_source_platform(k) else { return false };
+                let on = !self.box_art_label(platform);
+                self.set_box_art_label(platform, on);
+            }
             NDS_LAYOUT_KEY => {
                 let at = NDS_OFFERED_LAYOUTS.iter().position(|&l| l == nds_layout(self.nds_layout)).unwrap_or(0);
                 let next = step_index(at as u8, NDS_OFFERED_LAYOUTS.len() as u8, right);
@@ -1559,6 +1570,53 @@ pub const NDS_LAYOUTS: [(&str, &str); 6] = [
 /// saved choice keeps its meaning). A layout no longer offered plays as
 /// Top / Bottom.
 pub const NDS_OFFERED_LAYOUTS: [u8; 3] = [0, 4, 5];
+/// Settings > Systems > <system> > Labels: one key per system, the first
+/// plus the system's place in Platform::ALL.
+pub const LABEL_SOURCE_FIRST_KEY: usize = 192;
+pub const LABEL_SOURCE_LAST_KEY: usize = LABEL_SOURCE_FIRST_KEY + slot_store::Platform::ALL.len() - 1;
+/// The systems whose Labels row offers the box: those whose front box
+/// fills their label well without losing most of it. Android's
+/// BoxArtLabels.RULES holds each one's cut (a test checks both agree).
+/// Not offered: the Game Boy family (its own art set, keyed by cart code),
+/// PICO-8 (no boxes), Android's games (no carts), the Master System (its
+/// western carts' well is a thin strip), the WonderSwan (a long landscape
+/// well against portrait boxes), the Pokémon mini (its boxes are mostly a
+/// photo of the cart) and the Neo Geo (arcade sets, no one box).
+pub const BOX_ART_PLATFORMS: [slot_store::Platform; 8] = [
+    slot_store::Platform::Nes, slot_store::Platform::Snes, slot_store::Platform::Md,
+    slot_store::Platform::Gg, slot_store::Platform::Ngp, slot_store::Platform::Lynx,
+    slot_store::Platform::Pce, slot_store::Platform::Nds,
+];
+/// A system's Labels key, where it offers the box.
+pub fn label_source_key(platform: slot_store::Platform) -> Option<usize> {
+    BOX_ART_PLATFORMS.contains(&platform).then(|| LABEL_SOURCE_FIRST_KEY
+        + slot_store::Platform::ALL.iter().position(|p| *p == platform).unwrap_or(0))
+}
+/// The system a Labels key is for.
+pub fn label_source_platform(key: usize) -> Option<slot_store::Platform> {
+    let platform = *slot_store::Platform::ALL.get(key.checked_sub(LABEL_SOURCE_FIRST_KEY)?)?;
+    BOX_ART_PLATFORMS.contains(&platform).then_some(platform)
+}
+impl Settings {
+    /// Whether this system's automatic labels come from its box.
+    pub fn box_art_label(&self, platform: slot_store::Platform) -> bool {
+        BOX_ART_PLATFORMS.contains(&platform)
+            && self.box_art_labels.iter().any(|p| p.eq_ignore_ascii_case(platform.dir_name()))
+    }
+    pub fn set_box_art_label(&mut self, platform: slot_store::Platform, on: bool) {
+        self.box_art_labels.retain(|p| !p.eq_ignore_ascii_case(platform.dir_name()));
+        if on && BOX_ART_PLATFORMS.contains(&platform) {
+            self.box_art_labels.push(platform.dir_name().to_owned());
+            self.box_art_labels.sort();
+        }
+    }
+    /// What Android reads (nativeBoxArtLabels): the systems with box labels,
+    /// comma-separated.
+    pub fn box_art_list(&self) -> String {
+        BOX_ART_PLATFORMS.iter().filter(|p| self.box_art_label(**p))
+            .map(|p| p.dir_name()).collect::<Vec<_>>().join(",")
+    }
+}
 /// L2 reverses stacked screens or toggles the visible single screen.
 pub fn swap_nds_layout(value: u8) -> u8 {
     match nds_layout(value) { 0 => 1, 1 => 0, 4 => 5, _ => 4 }
