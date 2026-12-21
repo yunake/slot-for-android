@@ -267,6 +267,29 @@ internal fun MainActivity.requestStudioArt() {
     studioArtWorker.execute {
         val art = ownStudioArt(uri)
         nativeStudioArt(uri, art.first, art.second, 0, "")
+        // Box Art: the cart's box, where its system offers one (the answer
+        // always comes, so Studio stops looking).
+        val platform = try { CartStudioCatalog.games(applicationContext).firstOrNull { it.uri == uri }?.platform }
+            catch (_: Exception) { null }
+        if (platform != null && BoxArtLabels.rule(platform, "") != null) {
+            val box = try { HomeCartLabels.studioBox(applicationContext, uri) } catch (error: Exception) {
+                SlotLog.w(TAG, "Cart Studio box unavailable", error); null
+            }
+            nativeStudioArt(uri, box, null, 3, "")
+        }
+    }
+}
+
+/** Box Art's search picked a game (kind 4): that game's box, cut for the cart. */
+internal fun MainActivity.requestStudioGameBox() {
+    val request = nativePollCartLabelUri() ?: return
+    val parts = request.split('\t')
+    if (parts.size < 4) return
+    val (uri, platform, crc, name) = parts
+    studioArtWorker.execute {
+        val box = try { HomeCartLabels.studioGameBox(applicationContext, uri, platform, crc, name) }
+            catch (error: Exception) { SlotLog.w(TAG, "Another game's box unavailable", error); null }
+        nativeStudioArt(uri, box, null, 4, name)
     }
 }
 

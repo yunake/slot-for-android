@@ -16,12 +16,27 @@ class PortableArtworkTest {
         assertTrue(FolderSync.travels("ArtworkHistory/gb-miss/0123456789abcdef.txt"))
         assertTrue(FolderSync.travels("home-real-labels/ABCDEF01.png"))
         assertFalse(FolderSync.travels("home-real-labels/done.json"))
-        // Box labels' last automatic cut travels too.
+        // Box labels' last automatic cut, and Cart Studio's mark on a label
+        // it saved, travel too: another handheld keeps both apart.
         assertTrue(FolderSync.travels("home-box-labels/ABCDEF01.png"))
         assertFalse(FolderSync.travels("home-box-labels/done.json"))
+        assertTrue(FolderSync.travels("Studio/0123456789abcdef.label"))
         assertFalse(FolderSync.travels("home-labels-v1.json"))
         assertFalse(FolderSync.travels("AutoLabels/no-official-label.txt"))
         assertFalse(FolderSync.travels("ArtworkHistory/home-cut/0123456789abcdef.txt.bak"))
+    }
+    @Test fun aLabelCartStudioSavedIsMarkedAsThePlayers() {
+        val dir = java.nio.file.Files.createTempDirectory("studio-mark").toFile()
+        try {
+            val uri = "content://roms/document/snes%2FChrono%20Trigger%20(USA).sfc"
+            assertFalse(CartLabelPaths.fromStudio(dir, uri))
+            // cart_studio.rs commit_cart writes Studio/<key>.label beside the label.
+            GameKeys.file(java.io.File(dir, "Studio").apply { mkdirs() }, uri, ".label").writeText("cart studio")
+            assertTrue(CartLabelPaths.fromStudio(dir, uri))
+            assertFalse(CartLabelPaths.fromStudio(dir, "content://roms/document/snes%2FEarthBound%20(USA).sfc"))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
     @Test fun aNewBuildAsksMissesAgainOnlyWhenTheSearchChanged() {
         val rev = PortableArtwork.SEARCH_REVISION

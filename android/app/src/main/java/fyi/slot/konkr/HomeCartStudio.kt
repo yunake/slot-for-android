@@ -105,3 +105,77 @@ internal fun HomeCartLabels.studioLabel(context: Context, platform: String, name
     studioMisses.add(key)
     return null
 }
+
+/** Cart Studio's Box Art for a home cart: its front box cut to the cart's
+ *  well, from the art set, else ScreenScraper. Null when none cuts. */
+internal fun HomeCartLabels.studioBox(context: Context, uri: String): ByteArray? {
+    loadShells(context)
+    val listed = games(context).firstOrNull { it.uri == uri } ?: return null
+    if (BoxArtLabels.rule(listed.platform, "") == null) return null
+    val (whole, bare) = try { fingerprints(context, listed) } catch (_: Exception) { return null }
+    val crcs = listOfNotNull(whole, bare).distinct()
+    val rom = try { withDumpRegion(context, listed, crcs) } catch (_: Exception) { listed }
+    try {
+        ownLabel(context, rom, crcs, box = true)?.takeIf { it.first.type == BoxArtLabels.BOX }
+            ?.let { (media, bytes) -> labelPng(bytes, media, rom) }?.let { return it }
+    } catch (error: Exception) {
+        Log.w(TAG, "Own art set lookup failed for Cart Studio's box", error)
+    }
+    return try { scrapedBox(rom, crcs, rom) } catch (error: Exception) {
+        Log.w(TAG, "ScreenScraper lookup failed for Cart Studio's box", error); null
+    }
+}
+
+/** Another game's box for a home cart (Box Art's search): that game's
+ *  boxes in the art set (by its checksum), the cart's own regions first,
+ *  cut to the cart's well; else ScreenScraper's. */
+internal fun HomeCartLabels.studioGameBox(context: Context, uri: String, platform: String, crc: String,
+                                          name: String): ByteArray? {
+    loadShells(context)
+    val target = games(context).firstOrNull { it.uri == uri } ?: return null
+    if (BoxArtLabels.rule(target.platform, "") == null) return null
+    val entries = SlotArtSet.entries(context, platform, crc).orEmpty()
+    val medias = entries.map { Media(it.type, it.region, it.url) }
+    // Picked by hand: any region's box rather than none.
+    val ordered = (boxes(medias, target) + medias.filter { it.type == BoxArtLabels.BOX }).distinctBy { it.url }
+    for (media in ordered) {
+        val entry = entries.first { it.url == media.url }
+        val bytes = SlotArtSet.file(context, entry) ?: continue
+        labelPng(bytes, media, target)?.let { return it }
+    }
+    val picked = Rom("", platform, name, name, -1, -1, "", "")
+    return try { scrapedBox(picked, listOf(crc), target) } catch (error: Exception) {
+        Log.w(TAG, "ScreenScraper lookup failed for another game's box", error); null
+    }
+}
+
+/** A game's box from ScreenScraper (slot.'s developer credentials), cut to
+ *  [cart]'s well: its regions first, then any. */
+internal fun HomeCartLabels.scrapedBox(game: Rom, crcs: List<String>, cart: Rom): ByteArray? {
+    if (game.platform == Systems.NEOGEO || systemId(game.platform) == null) return null
+    val creds = credentials() ?: return null
+    if (android.os.SystemClock.elapsedRealtime() < closedUntil) return null
+    val go = { true }
+    for (crc in crcs) {
+        val reply = lookup(game, crc, creds, go)
+        when (reply.code) {
+            200 -> {
+                val medias = medias(JSONObject(String(reply.body, Charsets.UTF_8)))
+                val ordered = (boxes(medias, cart) + medias.filter { it.type == BoxArtLabels.BOX }).distinctBy { it.url }
+                for (media in ordered) {
+                    val image = get(media.url, MAX_IMAGE, go)
+                    if (image.code == 200) labelPng(image.body, media, cart)?.let { return it }
+                }
+                return null
+            }
+            404 -> Thread.sleep(150L)
+            400, 401, 403, 423, 426 -> {
+                closedUntil = android.os.SystemClock.elapsedRealtime() + 3_600_000L
+                Log.w(TAG, "ScreenScraper refused the request: HTTP ${reply.code}")
+                return null
+            }
+            else -> return null
+        }
+    }
+    return null
+}

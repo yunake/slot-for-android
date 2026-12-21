@@ -1,8 +1,11 @@
 //! Cart Studio on the engine: one cart's label and shell, edited in place
 //! with the controller, shown on the cart as the shelf draws it, and saved to
 //! the very files the shelf reads (Labels/<key>.png, Studio/<key>.shell).
+//! A label saved here is marked (Studio/<key>.label): the automatic labels
+//! never replace it, even when it is the very picture they would cut.
 //! The label pictures come from Android (UI action 30, nativeStudioArt):
-//! the art set's scan as the automatic labels prepare it, and its logo.
+//! the art set's scan as the automatic labels prepare it, its logo, and
+//! (UI action 34 for another game's) its box cut to the label well.
 //! Opened from the carousel (X), A saves the cart at once; opened from the
 //! library page, the changes wait there until the page's Save.
 use super::*;
@@ -10,9 +13,14 @@ use slot_store::{Cart, Outline, ShellChoice};
 use slot_ui::{Finish, Shell};
 use slot_ui::cartridge_shadow::{self, RenderShadowKey, RenderShadowPixels, ShadowKind};
 
-const LABELS: [&str; 6] = ["Current", "Real Label", "Logo Only", "slot. label", "Search game…", "Picture…"];
-const SEARCH_LABEL: usize = 4;
-const PICTURE_LABEL: usize = 5;
+const LABELS: [&str; 7] = ["Current", "Real Label", "Box Art", "Logo Only", "slot. label", "Search game…", "Picture…"];
+const REAL_LABEL: usize = 1;
+/// The game's front box, cut to the label well; A searches another game's.
+const BOX_LABEL: usize = 2;
+const LOGO_LABEL: usize = 3;
+const HAND_LABEL: usize = 4;
+const SEARCH_LABEL: usize = 5;
+const PICTURE_LABEL: usize = 6;
 const BACKGROUNDS: [(&str, Option<f32>); 9] = [
     ("Auto", None), ("Red", Some(2.0)), ("Orange", Some(26.0)), ("Amber", Some(42.0)),
     ("Green", Some(130.0)), ("Teal", Some(178.0)), ("Blue", Some(215.0)),
@@ -226,6 +234,8 @@ pub(super) struct Search {
     result: usize,
     names: Vec<Name>,
     hits: Vec<usize>,
+    /// Opened from Box Art: the game picked gives its box, not its label.
+    for_box: bool,
 }
 
 /// One colour of the Colour row: a swatch's plastic, or None for the cart's
@@ -293,6 +303,13 @@ pub(super) struct Studio {
     /// though the Label row still says Picture… or Search game… (beta21.2).
     art_round: usize,
     alt: Option<Alt>,
+    /// The cart's own box (Box Art), as Android cut it, and decoded; while
+    /// Android still looks, box_waiting.
+    boxed_png: Option<Vec<u8>>,
+    boxed: Option<Rgba>,
+    box_waiting: bool,
+    /// Another game's box, chosen by name from Box Art.
+    box_alt: Option<Alt>,
     picture: Option<Picture>,
     search: Option<Search>,
     /// The colour chart is open; the colour it was opened on.
@@ -582,7 +599,8 @@ impl Studio {
         Studio {
             uri, original: cart, auto, stored, row: 0, label: 0, background: 0,
             colour: start.0, finish: start.1, outline: start.2, start, colours, fun_start, pending_label,
-            real_png: None, real: None, logo: None, waiting: true, alt: None, picture: None, search: None,
+            real_png: None, real: None, logo: None, waiting: true, alt: None,
+            boxed_png: None, boxed: None, box_waiting: true, box_alt: None, picture: None, search: None,
             chart: None, preview: None, preview_rx: None, preview_cart: None, shadow_rx: None,
             pending_shadow: None, spare: None, label_key: (0, 0, 0), face_digest: None, next_key: (0, 0, 0), art_round: 0, minis: Minis::default(), stale: true, from_library,
         }
@@ -596,7 +614,7 @@ impl Studio {
     /// The label choice `key` is writing: the title by hand (the slot.
     /// label), or the cart's own when it has no label file.
     fn writes(&self, key: (usize, usize, usize)) -> bool {
-        key.0 == 3 || (key.0 == 0 && self.original.label.is_none())
+        key.0 == HAND_LABEL || (key.0 == 0 && self.original.label.is_none())
     }
 
     /// The cart's size on the page: its preview's, or before the preview is
@@ -654,7 +672,7 @@ impl Studio {
     /// Which logo the label shows on slot.'s ground, if it is one.
     fn shown_logo(&self) -> Option<&Rgba> {
         match self.label {
-            2 => self.logo.as_ref(),
+            LOGO_LABEL => self.logo.as_ref(),
             SEARCH_LABEL => self.alt.as_ref().filter(|a| a.real.is_none()).and_then(|a| a.logo.as_ref()),
             PICTURE_LABEL => self.picture.as_ref().filter(|p| p.transparent).map(|p| &p.rgba),
             _ => None,
@@ -681,8 +699,12 @@ impl Studio {
         let fit = |rgba: Option<&Rgba>| rgba.map_or(ArtJob::Own, |rgba| ArtJob::Fit(rgba.clone()));
         match self.label {
             0 => fit(self.pending_label.as_ref().map(|(_, rgba)| rgba)),
-            1 => fit(self.real.as_ref()),
-            3 => ArtJob::Hand,
+            REAL_LABEL => fit(self.real.as_ref()),
+            BOX_LABEL => fit(match &self.box_alt {
+                Some(alt) => alt.real.as_ref(),
+                None => self.boxed.as_ref(),
+            }),
+            HAND_LABEL => ArtJob::Hand,
             SEARCH_LABEL => fit(self.alt.as_ref().and_then(|a| a.real.as_ref())),
             PICTURE_LABEL => fit(self.picture.as_ref().map(|p| &p.rgba)),
             _ => ArtJob::Own,
@@ -695,6 +717,15 @@ impl Studio {
             .map(|art| (art, slot_ui::density::px(lw), slot_ui::density::px(lh)))
     }
 
+    /// A box is shown for Box Art: the cart's own, or the game the
+    /// player searched for.
+    fn has_box(&self) -> bool {
+        match &self.box_alt {
+            Some(alt) => alt.real.is_some(),
+            None => self.boxed.is_some(),
+        }
+    }
+
     /// What to tell the player about the label, as label_art says it,
     /// without making the art: each frame needs only this (beta21.2: making
     /// the art twice a frame, about 23 ms each on the KPA, held the whole
@@ -702,9 +733,17 @@ impl Studio {
     fn label_note(&self) -> Option<String> {
         if self.shown_logo().is_some() { return None; }
         match self.label {
-            1 if self.real.is_none() => Some(if self.waiting { "Looking for the real label…" }
+            REAL_LABEL if self.real.is_none() => Some(if self.waiting { "Looking for the real label…" }
                 else { "No real label for this cart yet." }.into()),
-            2 => Some(if self.waiting { "Looking for the logo…" } else { "No logo for this cart yet." }.into()),
+            BOX_LABEL => match &self.box_alt {
+                Some(Alt { real: Some(_), name, .. }) => Some(name.clone()),
+                Some(Alt { name, .. }) if self.box_waiting => Some(format!("Getting {name}'s box…")),
+                Some(Alt { name, .. }) => Some(format!("No box for {name}.")),
+                None if self.boxed.is_some() => Some("X: another game's box.".into()),
+                None if self.box_waiting => Some("Looking for the box…".into()),
+                None => Some("No box for this cart. A: search a game.".into()),
+            },
+            LOGO_LABEL => Some(if self.waiting { "Looking for the logo…" } else { "No logo for this cart yet." }.into()),
             SEARCH_LABEL => match &self.alt {
                 Some(Alt { real: Some(_), name, .. }) => Some(name.clone()),
                 Some(Alt { name, .. }) if self.waiting => Some(format!("Getting {name}…")),
@@ -729,8 +768,12 @@ impl Studio {
         let composed = || self.label_art(&cart).0.and_then(|(rgba, w, h)| encode_png(&rgba, w, h));
         let label = match self.label {
             0 => self.pending_label.as_ref().map(|(png, _)| png.clone()),
-            1 => self.real_png.clone(),
-            2 | 3 => composed(),
+            REAL_LABEL => self.real_png.clone(),
+            BOX_LABEL => match &self.box_alt {
+                Some(alt) => alt.real_png.clone(),
+                None => self.boxed_png.clone(),
+            },
+            LOGO_LABEL | HAND_LABEL => composed(),
             SEARCH_LABEL => match &self.alt {
                 Some(Alt { real_png: Some(png), .. }) => Some(png.clone()),
                 Some(_) => composed(),
@@ -764,8 +807,11 @@ impl Studio {
     /// Whether the Label row offers `label` for this cart.
     fn offered(&self, label: usize) -> bool {
         match label {
-            1 => self.waiting || self.real.is_some(),
-            2 => self.waiting || self.logo.is_some(),
+            REAL_LABEL => self.waiting || self.real.is_some(),
+            // Wherever Settings offers the box: A searches another game's
+            // when this one has none.
+            BOX_LABEL => crate::settings::BOX_ART_PLATFORMS.contains(&self.original.platform),
+            LOGO_LABEL => self.waiting || self.logo.is_some(),
             _ => true,
         }
     }
@@ -1025,7 +1071,8 @@ impl Engine {
 
     /// Android's answer. Kind 0: the cart's own real label (as the automatic
     /// labels save it) and logo; 1: another game's, by `name`; 2: a picture
-    /// of the player's, opaque in `real` or with transparency in `logo`.
+    /// of the player's, opaque in `real` or with transparency in `logo`;
+    /// 3: the cart's own box cut to its well, in `real`; 4: another game's.
     pub(super) fn studio_art(&mut self, uri: String, real: Option<Vec<u8>>, logo: Option<Vec<u8>>,
                              kind: i32, name: String) {
         let Some(studio) = self.studio.as_mut() else { return };
@@ -1037,6 +1084,24 @@ impl Engine {
                 studio.alt = Some(Alt { name, real_png: real.filter(|_| decoded.is_some()), real: decoded,
                     logo: decode(&logo) });
                 studio.label = SEARCH_LABEL;
+            }
+            3 | 4 => {
+                let decoded = decode(&real);
+                let png = real.filter(|_| decoded.is_some());
+                if kind == 4 {
+                    // Only the game still asked for (Box Art searched again).
+                    match studio.box_alt.as_mut() {
+                        Some(alt) if alt.name == name => { alt.real_png = png; alt.real = decoded; }
+                        _ => return,
+                    }
+                } else {
+                    studio.boxed_png = png;
+                    studio.boxed = decoded;
+                }
+                studio.box_waiting = false;
+                studio.art_round += 1;
+                studio.stale = true;
+                return;
             }
             2 => {
                 let transparent = real.is_none();
@@ -1107,7 +1172,13 @@ impl Engine {
                 (studio.colour, studio.finish, studio.outline) = studio.start;
                 studio.stale = true;
             }
-            96 if studio.row_id() == ROW_LABEL && studio.label == SEARCH_LABEL => self.open_search(),
+            96 if studio.row_id() == ROW_LABEL && studio.label == SEARCH_LABEL => self.open_search(false),
+            // The box shown saves like any label; with none, A looks for
+            // another game's, as X always does.
+            96 if studio.row_id() == ROW_LABEL && studio.label == BOX_LABEL && !studio.has_box() => {
+                self.open_search(true)
+            }
+            99 if studio.row_id() == ROW_LABEL && studio.label == BOX_LABEL => self.open_search(true),
             96 if studio.row_id() == ROW_LABEL && studio.label == PICTURE_LABEL => {
                 studio.waiting = true;
                 studio.stale = true;
@@ -1126,7 +1197,7 @@ impl Engine {
         }
     }
 
-    fn open_search(&mut self) {
+    fn open_search(&mut self, for_box: bool) {
         let Some(studio) = self.studio.as_mut() else { return };
         let root = PATHS.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(r, _)| r.clone());
         let names = root.map(|r| load_names(&r, search_platforms(studio.original.platform))).unwrap_or_default();
@@ -1134,7 +1205,7 @@ impl Engine {
         let query = title_query(&studio.original);
         let hits = search_hits(&names, &query, &title);
         studio.search = Some(Search { query, key: 0, on_results: !hits.is_empty(),
-            result: 0, names, hits });
+            result: 0, names, hits, for_box });
     }
 
     fn search_key(&mut self, code: i32) {
@@ -1167,13 +1238,21 @@ impl Engine {
                 let pick = &search.names[i];
                 let request = format!("{uri}\t{}\t{}\t{}", pick.platform, pick.crc, pick.name);
                 let name = pick.name.clone();
+                let for_box = search.for_box;
                 studio.search = None;
-                studio.alt = Some(Alt { name, real_png: None, real: None, logo: None });
-                studio.label = SEARCH_LABEL;
-                studio.waiting = true;
+                let alt = Some(Alt { name, real_png: None, real: None, logo: None });
+                if for_box {
+                    studio.box_alt = alt;
+                    studio.label = BOX_LABEL;
+                    studio.box_waiting = true;
+                } else {
+                    studio.alt = alt;
+                    studio.label = SEARCH_LABEL;
+                    studio.waiting = true;
+                }
                 studio.stale = true;
                 *LABEL_PICK_REQUEST.lock().unwrap_or_else(|e| e.into_inner()) = Some(request);
-                UI_ACTION.lock().unwrap_or_else(|e| e.into_inner()).push_back(32);
+                UI_ACTION.lock().unwrap_or_else(|e| e.into_inner()).push_back(if for_box { 34 } else { 32 });
                 return;
             }
             96 => {
@@ -1233,8 +1312,11 @@ impl Engine {
             // The folder comes with a first label, which a library of rom
             // hacks may never get on its own (nxnayx, 2026-11-22).
             let labels = root.join("Labels");
+            let studio = root.join("Studio");
             if let Err(error) = std::fs::create_dir_all(&labels)
-                .and_then(|()| slot_store::atomic_write(&labels.join(format!("{key}.png")), png)) {
+                .and_then(|()| slot_store::atomic_write(&labels.join(format!("{key}.png")), png))
+                .and_then(|()| std::fs::create_dir_all(&studio))
+                .and_then(|()| slot_store::atomic_write(&studio.join(format!("{key}.label")), b"cart studio")) {
                 set_error_message("Couldn't save the label.", &error);
                 ok = false;
             }
@@ -1355,7 +1437,7 @@ impl Engine {
         for (text, lit) in texts { self.controls_face(&text, lit); }
         for (key, label) in [("B", "BACK"), ("Y", "RESET"), ("SWAP", "CHANGE"), ("A", "SAVE"), ("A", "CHOOSE"),
                              ("A", "DONE"), ("SWAP", "MOVE"), ("X", "DELETE"), ("R1", "RESULTS"), ("R1", "KEYS"),
-                             ("A", "TYPE"), ("A", "USE")] {
+                             ("A", "TYPE"), ("A", "USE"), ("A", "SEARCH")] {
             self.controls_hint(key, label);
         }
         // The heavy drawing (the page's own cart, the colour tiles) waits for
@@ -1672,6 +1754,7 @@ impl Engine {
             let a = match (studio.row_id(), studio.label) {
                 (ROW_COLOUR, _) => ("A", "CHOOSE"),
                 (ROW_LABEL, SEARCH_LABEL | PICTURE_LABEL) => ("A", "CHOOSE"),
+                (ROW_LABEL, BOX_LABEL) if !studio.has_box() => ("A", "SEARCH"),
                 _ if studio.from_library => ("A", "DONE"),
                 _ => ("A", "SAVE"),
             };
@@ -1933,18 +2016,18 @@ mod layout_tests {
         studio.label = 0;
         assert_eq!(kind(&studio), "own");
         assert_eq!(studio.label_note(), None);
-        studio.label = 1;
+        studio.label = REAL_LABEL;
         assert_eq!(kind(&studio), "own");
         assert_eq!(studio.label_note().as_deref(), Some("No real label for this cart yet."));
         studio.real = Some(rgba.clone());
         assert_eq!(kind(&studio), "fit");
         assert_eq!(studio.label_note(), None);
-        studio.label = 2;
+        studio.label = LOGO_LABEL;
         assert_eq!(studio.label_note().as_deref(), Some("No logo for this cart yet."));
         studio.logo = Some(rgba.clone());
         assert_eq!(kind(&studio), "logo");
         assert_eq!(studio.label_note(), None);
-        studio.label = 3;
+        studio.label = HAND_LABEL;
         assert_eq!(kind(&studio), "hand");
         studio.label = SEARCH_LABEL;
         assert_eq!(studio.label_note().as_deref(), Some("A: search a game by name."));
@@ -1957,6 +2040,22 @@ mod layout_tests {
         studio.picture = Some(Picture { png: Vec::new(), rgba: rgba.clone(), transparent: true });
         assert_eq!(kind(&studio), "logo");
         assert_eq!(studio.label_note(), None);
+        // Box Art: A saves the box shown and searches only when there is none.
+        studio.label = BOX_LABEL;
+        assert_eq!(studio.label_note().as_deref(), Some("Looking for the box…"));
+        studio.box_waiting = false;
+        assert_eq!(studio.label_note().as_deref(), Some("No box for this cart. A: search a game."));
+        assert!(!studio.has_box() && kind(&studio) == "own");
+        studio.boxed = Some(rgba.clone());
+        assert!(studio.has_box() && kind(&studio) == "fit");
+        assert_eq!(studio.label_note().as_deref(), Some("X: another game's box."));
+        studio.box_alt = Some(Alt { name: "Mother 3".into(), real_png: None, real: None, logo: None });
+        studio.box_waiting = true;
+        assert!(!studio.has_box());
+        assert_eq!(studio.label_note().as_deref(), Some("Getting Mother 3's box…"));
+        studio.box_alt = Some(Alt { name: "Mother 3".into(), real_png: None, real: Some(rgba.clone()), logo: None });
+        assert!(studio.has_box() && kind(&studio) == "fit");
+        assert_eq!(studio.label_note().as_deref(), Some("Mother 3"));
     }
 
     #[test]

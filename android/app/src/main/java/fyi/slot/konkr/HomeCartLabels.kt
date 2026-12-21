@@ -641,8 +641,10 @@ internal object HomeCartLabels {
                 dirty = true
                 val target = CartLabelPaths.file(context.filesDir, rom.uri)
                 // A label cut for the cart's old shell is replaced, unless it
-                // is no longer the automatic one (a Cart Studio choice).
-                val replace = stale && before != null && target.isFile && target.readBytes().contentEquals(before)
+                // is no longer the automatic one, or Cart Studio saved it (a
+                // box picked there is the very picture the box cut makes).
+                val replace = stale && before != null && target.isFile &&
+                    !CartLabelPaths.fromStudio(context.filesDir, rom.uri) && target.readBytes().contentEquals(before)
                 if (target.exists() && !replace) {
                     PortableArtwork.write(context, "home-cut", rom.uri, cutId(rom))
                     outcome = "EXISTS"; saved++; continue

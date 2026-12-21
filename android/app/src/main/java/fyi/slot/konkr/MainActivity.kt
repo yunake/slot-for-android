@@ -743,6 +743,7 @@ open class MainActivity : Activity() {
                 62 -> if (::lidCover.isInitialized) lidCover.openLockSettings()
                 30 -> requestStudioArt()
                 32 -> requestStudioGameArt(1)
+                34 -> requestStudioGameBox()
                 110 -> labelSourceChanged()
                 33 -> requestStudioPicture()
                 104 -> appsCommands()
