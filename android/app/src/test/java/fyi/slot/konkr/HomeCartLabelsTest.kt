@@ -204,4 +204,53 @@ class HomeCartLabelsTest {
         val copier = ByteArray(512) + plain
         assertEquals(crc(plain), HomeCartLabels.checksums(ByteArrayInputStream(copier)).second)
     }
+
+    @Test
+    fun switchingLabelsToTheBoxCutsAutomaticLabelsAgainAndBack() {
+        val ds = rom(Systems.NDS, "Chrono Trigger (USA)")
+        try {
+            BoxArtLabels.systems = emptySet()
+            assertEquals("nds", HomeCartLabels.cutId(ds))
+            // A label cut from the real label, before the switch: kept.
+            assertEquals(false, PortableArtwork.needsLookup(true, "nds", HomeCartLabels.cutId(ds)))
+            BoxArtLabels.systems = setOf(Systems.NDS)
+            assertEquals("nds+box", HomeCartLabels.cutId(ds))
+            // After it: looked up again, and kept where box cuts are.
+            assertEquals(true, PortableArtwork.needsLookup(true, "nds", HomeCartLabels.cutId(ds)))
+            assertEquals(HomeCartLabels.BOX_DIR, HomeCartLabels.cutDir(HomeCartLabels.cutId(ds)))
+            assertEquals(true, HomeCartLabels.recut(JSONObject().put(ds.uri, "nds"), ds))
+            // Other systems keep their real labels.
+            assertEquals("snes_us", HomeCartLabels.cutId(rom(Systems.SNES, "Super Metroid (USA)")))
+            BoxArtLabels.systems = emptySet()
+            // And back.
+            assertEquals(true, PortableArtwork.needsLookup(true, "nds+box", HomeCartLabels.cutId(ds)))
+            assertEquals(HomeCartLabels.REAL_DIR, HomeCartLabels.cutDir("nds"))
+            assertEquals(HomeCartLabels.REAL_DIR, HomeCartLabels.cutDir(null))
+            // A label no automatic pass made (Cart Studio's, a hand-made one)
+            // has no cut: never looked up again.
+            assertEquals(false, PortableArtwork.needsLookup(true, null, "nds+box"))
+        } finally {
+            BoxArtLabels.systems = emptySet()
+        }
+    }
+
+    @Test
+    fun boxesComeFromTheDumpsRegionThenTheShellsRegions() {
+        fun box(region: String, n: Int = 0) = HomeCartLabels.Media(BoxArtLabels.BOX, region, "https://ss/box-$region-$n")
+        val medias = listOf(box("jp"), box("eu"), box("us"), box("us", 1),
+            HomeCartLabels.Media("support-texture", "us", "https://ss/tex-us"), box("kr"))
+        fun urls(r: HomeCartLabels.Rom) = HomeCartLabels.boxes(medias, r).map { it.url.removePrefix("https://ss/") }
+        assertEquals(listOf("box-eu-0", "box-us-0", "box-us-1", "box-jp-0", "box-kr-0"),
+            urls(rom(Systems.NDS, "Mario Kart DS (Europe)")))
+        assertEquals("box-us-0", urls(rom(Systems.NDS, "Mario Kart DS (USA)")).first())
+        assertEquals("box-jp-0", urls(rom(Systems.NDS, "Mario Kart DS (Japan)")).first())
+        // A US Super Nintendo cart's shell is the US one: only a US box.
+        assertEquals(listOf("box-us-0", "box-us-1"), urls(rom(Systems.SNES, "Super Metroid (USA)")))
+        // A Famicom cart: only a Japanese box.
+        assertEquals(listOf("box-jp-0"), urls(rom(Systems.NES, "Dig Dug (Japan)")))
+        // No box at all: nothing to cut, the real label's pick stands.
+        val labels = medias.filter { it.type != BoxArtLabels.BOX }
+        assertEquals(emptyList<HomeCartLabels.Media>(), HomeCartLabels.boxes(labels, rom(Systems.NDS, "Game (USA)")))
+        assertEquals("https://ss/tex-us", HomeCartLabels.pick(labels, rom(Systems.NDS, "Game (USA)"))?.url)
+    }
 }

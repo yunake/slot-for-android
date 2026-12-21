@@ -11,6 +11,11 @@ internal object CartLabelPaths {
      *  shelf shows it without a search. */
     @Volatile var carried: ((String) -> Unit)? = null
 
+    /** Cart Studio saved the cart's label (cart_studio.rs commit_cart): the
+     *  player's choice, which no automatic label replaces. */
+    fun fromStudio(filesDir: File, romUri: String): Boolean =
+        GameKeys.file(File(filesDir, "Studio"), romUri, ".label").isFile
+
     fun file(filesDir: File, romUri: String): File {
         val dir = File(filesDir, "Labels")
         val file = GameKeys.file(dir, romUri, ".png")

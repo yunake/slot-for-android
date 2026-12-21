@@ -149,7 +149,13 @@ GROUPS = {
 # HomeCartLabels.labelRegions: the regions the app ever asks for, Europe always as this block.
 EUROPE = ('eu', 'fr', 'de', 'uk', 'sp', 'it', 'nl', 'se', 'au')
 FAMILIES = (('us',), ('wor',), EUROPE, ('jp',), ('ss',))
-SCAN, RENDER, LOGO = 'support-texture', 'support-2D', 'wheel'
+SCAN, RENDER, LOGO, BOX = 'support-texture', 'support-2D', 'wheel', 'box-2D'
+# The systems whose Settings > Systems > Labels offers BOX ART (settings.rs BOX_ART_PLATFORMS,
+# BoxArtLabels.RULES), by index: their front boxes are kept too, for the app to cut a label
+# from. The app looks for one in the cart's label regions (HomeCartLabels.boxes), which can
+# also be Asia's or Korea's.
+BOX_PLATFORMS = {'NES', 'SNES', 'MD', 'GG', 'NGP', 'NGPC', 'LYNX', 'PCE', 'NDS'}
+BOX_FAMILIES = FAMILIES + (('asi',), ('kr',))
 
 # A dump's own region first, then the regions most dumps in circulation come from
 # (cart-studio-web's harvest.regions_for, which slot.'s Game Boy art set was built with).
@@ -200,12 +206,19 @@ def home_labels(medias):
     return kept
 
 
+def home_boxes(medias):
+    """The front boxes to keep for a home cart: per region family the first, in the app's
+    order, so the first box HomeCartLabels.boxes finds over ScreenScraper's list it finds over
+    this subset too (test_harvest.py)."""
+    return [hit for hit in (first(medias, BOX, family) for family in BOX_FAMILIES) if hit]
+
+
 def select(platform, name, medias):
     """What to keep for one dump: its label media (every region a home cart's shell can ask
-    for; the dump's own region's scan for a Game Boy cart, as slot.'s art set has it) and one
-    clear logo, for Logo Only."""
+    for; the dump's own region's scan for a Game Boy cart, as slot.'s art set has it), its
+    front boxes where the app can cut a label from them, and one clear logo, for Logo Only."""
     if platform in HOME:
-        kept = home_labels(medias)
+        kept = home_labels(medias) + (home_boxes(medias) if platform in BOX_PLATFORMS else [])
     else:
         scan = first(medias, SCAN, own_regions(name))
         kept = [scan] if scan else []

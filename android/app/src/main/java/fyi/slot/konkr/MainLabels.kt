@@ -36,6 +36,15 @@ internal fun MainActivity.folderArtworkIn() {
 }
 
 internal fun MainActivity.startAutoCartLabels() {
+    // What Settings > Systems > Labels says now, before any pass reads it;
+    // nothing before slot. has read it, or a pass would cut box labels back.
+    val boxArt = nativeBoxArtLabels()
+    if (boxArt == null) {
+        uiHandler.removeCallbacks(labelsAfterFolder)
+        uiHandler.postDelayed(labelsAfterFolder, 2_000L)
+        return
+    }
+    BoxArtLabels.systems = BoxArtLabels.parse(boxArt)
     if (!autoLabelsMayRun()) return
     // A new handheld's labels come from its slot. folder first; only
     // those it hasn't are searched for (3.0.1-beta11).
@@ -258,7 +267,40 @@ internal fun MainActivity.requestStudioArt() {
     studioArtWorker.execute {
         val art = ownStudioArt(uri)
         nativeStudioArt(uri, art.first, art.second, 0, "")
+        // Box Art: the cart's box, where its system offers one (the answer
+        // always comes, so Studio stops looking).
+        val platform = try { CartStudioCatalog.games(applicationContext).firstOrNull { it.uri == uri }?.platform }
+            catch (_: Exception) { null }
+        if (platform != null && BoxArtLabels.rule(platform, "") != null) {
+            val box = try { HomeCartLabels.studioBox(applicationContext, uri) } catch (error: Exception) {
+                SlotLog.w(TAG, "Cart Studio box unavailable", error); null
+            }
+            nativeStudioArt(uri, box, null, 3, "")
+        }
     }
+}
+
+/** Box Art's search picked a game (kind 4): that game's box, cut for the cart. */
+internal fun MainActivity.requestStudioGameBox() {
+    val request = nativePollCartLabelUri() ?: return
+    val parts = request.split('\t')
+    if (parts.size < 4) return
+    val (uri, platform, crc, name) = parts
+    studioArtWorker.execute {
+        val box = try { HomeCartLabels.studioGameBox(applicationContext, uri, platform, crc, name) }
+            catch (error: Exception) { SlotLog.w(TAG, "Another game's box unavailable", error); null }
+        nativeStudioArt(uri, box, null, 4, name)
+    }
+}
+
+/** Settings > Systems > Labels changed (or slot. started): which systems'
+ *  automatic labels come from the box, then a pass that cuts them again. */
+internal fun MainActivity.labelSourceChanged() {
+    // The carts this session already labelled are looked at again (their
+    // cut changed), from the art set first, as at start.
+    HomeCartLabels.resetForRefresh()
+    autoLabelsOwnPassDone = false
+    startAutoCartLabels()
 }
 
 /** A cart's own real label (as the automatic labels prepare it) and logo. */

@@ -1,0 +1,30 @@
+# Real boxes for BoxArtFixturesTest (fetched by box_fixtures.py, never committed).
+# platform, region, shell, libretro-thumbnails repository, box name, then the cut slot. makes
+# as fractions of the box (left, top, right, bottom) or "none" when the box is no label there.
+NDS	eu	nds	Nintendo_-_Nintendo_DS	Ghost Trick - Phantom Detective (Europe) (En,Fr,De,Es,It)	0.158,0.004,0.973,0.996
+NDS	us	nds	Nintendo_-_Nintendo_DS	Pokemon - HeartGold Version (USA)	0.172,0.004,0.973,0.996
+NDS	eu	nds	Nintendo_-_Nintendo_DS	Chrono Trigger (Europe) (En,Fr)	0.176,0.004,0.971,0.996
+NDS	eu	nds	Nintendo_-_Nintendo_DS	Rhythm Paradise (Europe) (En,Fr,De)	0.160,0.004,0.973,0.996
+MD	us	md	Sega_-_Mega_Drive_-_Genesis	Aladdin (USA)	0.178,0.159,0.996,0.633
+MD	wor	md	Sega_-_Mega_Drive_-_Genesis	Lion King, The (World)	0.173,0.157,0.996,0.637
+MD	eu	md	Sega_-_Mega_Drive_-_Genesis	Earthworm Jim (Europe)	0.149,0.151,0.996,0.649
+MD	us	md	Sega_-_Mega_Drive_-_Genesis	Streets of Rage 2 (USA)	0.004,0.123,0.996,0.712
+MD	us	md	Sega_-_Mega_Drive_-_Genesis	Sonic The Hedgehog (USA, Europe)	0.004,0.125,0.996,0.708
+MD	jp	md_jp	Sega_-_Mega_Drive_-_Genesis	Juuouki (Japan) (En)	0.004,0.141,0.996,0.672
+MD	jp	md_jp	Sega_-_Mega_Drive_-_Genesis	Bare Knuckle III (Japan)	0.004,0.139,0.996,0.680
+NES	us	nes	Nintendo_-_Nintendo_Entertainment_System	Legend of Zelda, The (USA)	0.070,0.004,0.928,0.996
+NES	eu	nes	Nintendo_-_Nintendo_Entertainment_System	Dr. Mario (Europe)	0.090,0.006,0.906,0.994
+NES	jp	fc	Nintendo_-_Nintendo_Entertainment_System	Excitebike (Japan, USA)	none
+SNES	us	snes_us	Nintendo_-_Super_Nintendo_Entertainment_System	Legend of Zelda, The - A Link to the Past (USA)	0.004,0.101,0.805,0.622
+SNES	us	snes_us	Nintendo_-_Super_Nintendo_Entertainment_System	Kirby's Dream Land 3 (USA)	0.004,0.090,0.791,0.599
+SNES	us	snes_us	Nintendo_-_Super_Nintendo_Entertainment_System	Donkey Kong Country (USA) (Rev 1)	0.004,0.106,0.996,0.751
+SNES	jp	snes	Nintendo_-_Super_Nintendo_Entertainment_System	Super Mario World - Super Mario Bros. 4 (Japan)	none
+GG	us	gg	Sega_-_Game_Gear	Columns (USA, Europe, Brazil) (En)	0.004,0.159,0.996,0.681
+GG	jp	gg	Sega_-_Game_Gear	GG Shinobi, The (Japan) (En)	0.004,0.097,0.996,0.719
+NGP	wor	ngp	SNK_-_Neo_Geo_Pocket_Color	Metal Slug - 2nd Mission (World) (En,Ja)	0.004,0.221,0.996,0.693
+LYNX	us	lynx	Atari_-_Lynx	California Games (USA, Europe)	0.004,0.218,0.996,0.782
+PCE	us	pce	NEC_-_PC_Engine_-_TurboGrafx_16	Alien Crush (USA)	0.003,0.068,0.997,0.931
+PCE	us	pce	NEC_-_PC_Engine_-_TurboGrafx_16	Blazing Lazers (USA)	0.003,0.075,0.997,0.923
+GG	us	gg	Sega_-_Game_Gear	Ms. Pac-Man (USA)	0.168,0.207,0.996,0.632
+GG	us	gg	Sega_-_Game_Gear	Sonic Spinball (USA, Europe, Brazil)	0.172,0.210,0.996,0.632
+SNES	eu	snes	Nintendo_-_Super_Nintendo_Entertainment_System	Tetris Attack (Europe) (En,Ja)	0.004,0.086,0.996,0.580

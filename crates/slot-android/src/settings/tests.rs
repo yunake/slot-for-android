@@ -1282,3 +1282,30 @@ fn old_settings_get_the_gba_video_defaults() {
     assert_eq!(Settings::load(&dir).upscaler_gbav, Upscaler::Anime4k);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn labels_switch_between_card_and_box_per_system() {
+    use slot_store::Platform as P;
+    let mut s = Settings::default();
+    assert_eq!(s.box_art_list(), "", "every system starts with card labels");
+    let nds = label_source_key(P::Nds).unwrap();
+    assert_eq!(label_source_platform(nds), Some(P::Nds));
+    assert!(s.change(nds, true) && s.box_art_label(P::Nds));
+    assert!(s.change(label_source_key(P::Snes).unwrap(), false));
+    assert_eq!(s.box_art_list(), "SNES,NDS", "in the shelves' order");
+    let saved: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+    assert_eq!(saved.box_art_list(), "SNES,NDS", "the choice survives a restart");
+    assert!(s.change(nds, true) && !s.box_art_label(P::Nds), "and switches back");
+    assert_eq!(s.box_art_list(), "SNES");
+    let old: Settings = serde_json::from_str(r#"{"nds_layout":0}"#).unwrap();
+    assert_eq!(old.box_art_list(), "", "a file from before keeps card labels");
+    // No Labels row where the box makes no label, and no box from a hand-edited file.
+    for p in [P::Gb, P::Gbc, P::Gba, P::Pico8, P::Android, P::Sms, P::Ws, P::Pokemini, P::NeoGeo] {
+        assert_eq!(label_source_key(p), None, "{p:?}");
+        s.box_art_labels.push(p.dir_name().to_owned());
+        assert!(!s.box_art_label(p), "{p:?}");
+    }
+    assert_eq!(s.box_art_list(), "SNES");
+    let keys: Vec<_> = BOX_ART_PLATFORMS.iter().map(|p| label_source_key(*p).unwrap()).collect();
+    assert!(keys.iter().all(|k| (LABEL_SOURCE_FIRST_KEY..=LABEL_SOURCE_LAST_KEY).contains(k)));
+}

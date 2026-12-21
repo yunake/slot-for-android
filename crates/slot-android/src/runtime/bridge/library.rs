@@ -10,6 +10,17 @@ pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativePollCartLabelUri(
         .map_or(std::ptr::null_mut(), |s| s.into_raw())
 }
 
+/// The systems whose automatic labels come from the box (Settings >
+/// Systems > Labels), comma-separated: HomeCartLabels' passes read it.
+/// Null until the settings are read.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeBoxArtLabels(
+    env: JNIEnv<'_>, _this: JObject<'_>,
+) -> jstring {
+    let list = BOX_ART_LABELS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    list.and_then(|list| env.new_string(list).ok()).map_or(std::ptr::null_mut(), |s| s.into_raw())
+}
+
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_fyi_slot_konkr_MainActivity_nativeWallpaperTarget(
     env: JNIEnv<'_>, _this: JObject<'_>,

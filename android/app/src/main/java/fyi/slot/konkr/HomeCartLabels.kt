@@ -36,6 +36,12 @@ internal object HomeCartLabels {
      *  (the cart's own label file is the one a Studio choice replaces). */
     internal const val REAL_DIR = "home-real-labels"
     internal const val REAL_DONE = "home-real-labels/done.json"
+    /** The automatic labels cut from the box (Settings > Systems > Labels:
+     *  BOX ART), by checksum: what a later switch compares the cart's label
+     *  with, as REAL_DIR for the real ones. */
+    internal const val BOX_DIR = "home-box-labels"
+    /** A cut made while the system's labels came from the box. */
+    internal const val BOX_CUT = "+box"
     internal const val API = "https://api.screenscraper.fr/api2/jeuInfos.php"
     internal const val MAX_LIBRARY_BYTES = RomLibrary.CACHE_MAX_BYTES.toLong()
     internal const val MAX_JSON = 2 * 1024 * 1024
@@ -51,7 +57,7 @@ internal object HomeCartLabels {
 
     internal val retry = AutoLabelRetryPolicy()
     internal val ownMisses = java.util.concurrent.ConcurrentHashMap.newKeySet<Rom>()
-    fun resetForRefresh() { retry.resetAll(); ownMisses.clear() }
+    fun resetForRefresh() { retry.resetAll(); ownMisses.clear(); boxAsked.clear() }
     fun clearOwnPass() { ownMisses.clear() }
     /** Set when ScreenScraper refuses slot.'s credentials or closes its API. */
     @Volatile internal var closedUntil = 0L
@@ -243,21 +249,29 @@ internal object HomeCartLabels {
      *  game slot. now draws in EA's, Accolade's... cart): fetched and cut
      *  again, so the label fills the new shell's well (Siham 2026-11-10). */
     internal fun recut(real: JSONObject, rom: Rom): Boolean =
-        real.has(rom.uri) && cutFor(real, rom).let { it != null && it != shell(rom) }
+        real.has(rom.uri) && cutFor(real, rom).let { it != null && it != cutId(rom) }
+
+    /** What a label is cut for: the cart's shell, marked when the system's
+     *  labels come from the box, so switching Labels cuts them again. */
+    internal fun cutId(rom: Rom): String =
+        shell(rom) + if (BoxArtLabels.on(rom.platform)) BOX_CUT else ""
+
+    /** Where the automatic labels made under a cut are kept. */
+    internal fun cutDir(cut: String?): String = if (cut?.endsWith(BOX_CUT) == true) BOX_DIR else REAL_DIR
 
     internal fun portableCut(context: Context, real: JSONObject, rom: Rom): String? =
         PortableArtwork.read(context, "home-cut", rom.uri) ?: cutFor(real, rom)
 
     internal fun needsRecut(context: Context, real: JSONObject, rom: Rom): Boolean =
-        portableCut(context, real, rom)?.let { it != shell(rom) } == true
+        portableCut(context, real, rom)?.let { it != cutId(rom) } == true
 
     internal fun known(context: Context, state: JSONObject, rom: Rom, now: Long, since: Long): Boolean {
         val portable = PortableArtwork.read(context, "home-miss", rom.uri)
-        if (PortableArtwork.validHomeMiss(portable, rom.size, rom.modified, shell(rom), now, since)) return true
+        if (PortableArtwork.validHomeMiss(portable, rom.size, rom.modified, cutId(rom), now, since)) return true
         val old = state.optJSONObject(rom.uri) ?: return false
         val at = old.optLong("at", 0L)
         return old.optLong("size") == rom.size && old.optLong("modified") == rom.modified &&
-            old.optString("mould") == shell(rom) && at > 0 && at >= since && at <= now &&
+            old.optString("mould") == cutId(rom) && at > 0 && at >= since && at <= now &&
             now - at < PortableArtwork.MISS_TTL_MS
     }
 
@@ -305,6 +319,8 @@ internal object HomeCartLabels {
     /** The label as stored for the shelf: the scan as it is (slot. covers it
      *  onto the label well), or the well cut out of the front render. */
     internal fun labelPng(bytes: ByteArray, media: Media, rom: Rom): ByteArray? {
+        if (media.type == BoxArtLabels.BOX)
+            return BoxArtLabels.labelPng(bytes, rom.platform, media.region, shell(rom), LABEL_MAX)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth !in 32..4096 || bounds.outHeight !in 32..4096) return null
@@ -352,11 +368,19 @@ internal object HomeCartLabels {
     /** A cart's label from slot. for Android's own art set: the media
      *  pick() chooses among the dump's stored scans and renders, and its
      *  bytes. Null when the set doesn't hold the dump or has no fitting label. */
-    internal fun ownLabel(context: Context, rom: Rom, crcs: List<String>): Pair<Media, ByteArray>? {
+    internal fun ownLabel(context: Context, rom: Rom, crcs: List<String>,
+                          box: Boolean = BoxArtLabels.on(rom.platform)): Pair<Media, ByteArray>? {
         loadShells(context)
         fun label(crc: String): Pair<Media, ByteArray>? {
             val entries = SlotArtSet.entries(context, rom.platform, crc) ?: return null
             val medias = entries.map { Media(it.type, it.region, it.url) }
+            // The box, when the system's labels come from it and one cuts
+            // to the well; else the real label, as always.
+            if (box) for (candidate in boxes(medias, rom)) {
+                val entry = entries.first { it.url == candidate.url }
+                val bytes = SlotArtSet.file(context, entry) ?: continue
+                if (labelPng(bytes, candidate, rom) != null) return candidate to bytes
+            }
             val media = pick(medias, rom) ?: return null
             val entry = entries.first { it.url == media.url }
             val bytes = SlotArtSet.file(context, entry) ?: return null
@@ -371,6 +395,10 @@ internal object HomeCartLabels {
 
     /** Games Cart Studio asked for that ScreenScraper doesn't know, this run. */
     internal val studioMisses = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    /** Carts whose box ScreenScraper was asked for this run, after the art
+     *  set gave only their real label. */
+    internal val boxAsked = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** Returns true while carts are left for a later pass. */
     /** A cart's checksums and its label from our own set, worked out ahead. */
@@ -456,12 +484,12 @@ internal object HomeCartLabels {
                 known(context, state, rom, now, since)) {
                 val at = state.optJSONObject(rom.uri)?.optLong("at", 0L) ?: 0L
                 if (at > 0) PortableArtwork.write(context, "home-miss", rom.uri,
-                    PortableArtwork.homeMiss(rom.size, rom.modified, shell(rom), at))
+                    PortableArtwork.homeMiss(rom.size, rom.modified, cutId(rom), at))
             }
         }
         val missing = all.filter {
             val exists = CartLabelPaths.file(context.filesDir, it.uri).exists()
-            PortableArtwork.needsLookup(exists, portableCut(context, real, it), shell(it)) &&
+            PortableArtwork.needsLookup(exists, portableCut(context, real, it), cutId(it)) &&
                 !known(context, state, it, now, since) && retry.pending(it.uri)
         }
         return all to missing
@@ -532,60 +560,93 @@ internal object HomeCartLabels {
                 val own = if (early != null) early.own
                     else try { ownLabel(context, rom, listOfNotNull(whole, bare).distinct()) }
                     catch (error: Exception) { Log.w(TAG, "Own art set lookup failed", error); null }
+                // The art set's real label while the system's labels come
+                // from the box: ScreenScraper may have the box (a set made
+                // before it kept boxes), else the real label stays.
+                val boxMaybe = own != null && own.first.type != BoxArtLabels.BOX &&
+                    BoxArtLabels.on(rom.platform) && creds != null && rom.platform != Systems.NEOGEO &&
+                    rom.uri !in boxAsked
+                if (boxMaybe && ownOnly) { outcome = "DEFERRED"; continue }
                 var media: Media? = own?.first
                 var imageBytes: ByteArray? = own?.second
-                if (own == null) {
+                if (own == null || boxMaybe) {
                     if (ownOnly) { outcome = "DEFERRED"; continue }
                     // ScreenScraper knows a Neo Geo game by its chips' checksums,
                     // not by its set: the art set holds every set it lists.
                     if (rom.platform == Systems.NEOGEO) { outcome = "NOT_FOUND"; continue }
                     val auth = creds ?: continue
+                    if (boxMaybe) boxAsked.add(rom.uri)
                     asks++
                     asked = true
-                    var reply: Http? = null
-                    for (crc in listOfNotNull(whole, bare).distinct()) {
-                        if (!shouldContinue()) break
-                        reply = lookup(rom, crc, auth, shouldContinue)
-                        if (reply.code != 404) break
-                        Thread.sleep(150L)
-                    }
-                    if (!shouldContinue()) { outcome = "INTERRUPTED"; break }
-                    val answer = reply ?: continue
-                    when (answer.code) {
-                        200 -> {}
-                        404 -> { outcome = "NOT_FOUND"; continue }
-                        400, 401, 403, 423, 426 -> {
-                            // Refused credentials or a closed API: stop for an hour.
-                            closedUntil = android.os.SystemClock.elapsedRealtime() + 3_600_000L
-                            Log.w(TAG, "ScreenScraper refused the request: HTTP ${answer.code}")
-                            outcome = "INTERRUPTED"
-                            break
+                    var stop = false
+                    val scraped: Pair<Media, ByteArray>? = run scrape@{
+                        var reply: Http? = null
+                        for (crc in listOfNotNull(whole, bare).distinct()) {
+                            if (!shouldContinue()) break
+                            reply = lookup(rom, crc, auth, shouldContinue)
+                            if (reply.code != 404) break
+                            Thread.sleep(150L)
                         }
-                        else -> { outcome = "NETWORK_ERROR"; continue }
+                        if (!shouldContinue()) { outcome = "INTERRUPTED"; stop = true; return@scrape null }
+                        val answer = reply ?: return@scrape null
+                        when (answer.code) {
+                            200 -> {}
+                            404 -> { outcome = "NOT_FOUND"; return@scrape null }
+                            400, 401, 403, 423, 426 -> {
+                                // Refused credentials or a closed API: stop for an hour.
+                                closedUntil = android.os.SystemClock.elapsedRealtime() + 3_600_000L
+                                Log.w(TAG, "ScreenScraper refused the request: HTTP ${answer.code}")
+                                outcome = "INTERRUPTED"
+                                stop = true
+                                return@scrape null
+                            }
+                            else -> { outcome = "NETWORK_ERROR"; return@scrape null }
+                        }
+                        val found = medias(JSONObject(String(answer.body, Charsets.UTF_8)))
+                        // The box first when the system's labels come from it:
+                        // an answer that is no image, or a box that doesn't
+                        // cut to the well, falls back to the real label.
+                        if (BoxArtLabels.on(rom.platform)) for (candidate in boxes(found, rom)) {
+                            if (!shouldContinue()) break
+                            Thread.sleep(100L)
+                            val image = get(candidate.url, MAX_IMAGE, shouldContinue)
+                            if (image.code == 200 && labelPng(image.body, candidate, rom) != null)
+                                return@scrape candidate to image.body
+                        }
+                        // The art set's real label is that same label.
+                        if (own != null) return@scrape null
+                        val picked = pick(found, rom) ?: return@scrape null
+                        Thread.sleep(100L)
+                        val image = get(picked.url, MAX_IMAGE, shouldContinue)
+                        if (image.code != 200) { outcome = "NETWORK_ERROR"; return@scrape null }
+                        picked to image.body
                     }
-                    val json = JSONObject(String(answer.body, Charsets.UTF_8))
-                    val picked = pick(medias(json), rom) ?: continue
-                    Thread.sleep(100L)
-                    val image = get(picked.url, MAX_IMAGE, shouldContinue)
-                    if (image.code != 200) { outcome = "NETWORK_ERROR"; continue }
-                    media = picked
-                    imageBytes = image.body
+                    if (stop) break
+                    if (scraped != null) { media = scraped.first; imageBytes = scraped.second }
+                    else if (own == null) continue
+                    else outcome = "NOT_FOUND"
                 }
                 val chosen = media ?: continue
                 val png = labelPng(imageBytes ?: continue, chosen, rom) ?: continue
                 if (!shouldContinue()) { outcome = "INTERRUPTED"; break }
                 val stale = needsRecut(context, real, rom)
-                val crcFiles = listOfNotNull(whole, bare).distinct().map { File(File(context.filesDir, REAL_DIR), "$it.png") }
-                val before = if (stale) crcFiles.firstOrNull { it.isFile }?.readBytes() else null
-                for (file in crcFiles) writeAtomic(file, png)
-                real.put(rom.uri, shell(rom))
+                fun crcFiles(dir: String) = listOfNotNull(whole, bare).distinct()
+                    .map { File(File(context.filesDir, dir), "$it.png") }
+                // The label the last automatic cut saved, kept where its
+                // source (real label or box) keeps them.
+                val before = if (stale) crcFiles(cutDir(portableCut(context, real, rom)))
+                    .firstOrNull { it.isFile }?.readBytes() else null
+                for (file in crcFiles(cutDir(cutId(rom)))) writeAtomic(file, png)
+                real.put(rom.uri, cutId(rom))
                 dirty = true
                 val target = CartLabelPaths.file(context.filesDir, rom.uri)
                 // A label cut for the cart's old shell is replaced, unless it
-                // is no longer the automatic one (a Cart Studio choice).
-                val replace = stale && before != null && target.isFile && target.readBytes().contentEquals(before)
+                // is no longer the automatic one, or Cart Studio saved it (a
+                // box picked there is the very picture the box cut makes).
+                val replace = stale && before != null && target.isFile &&
+                    !CartLabelPaths.fromStudio(context.filesDir, rom.uri) && target.readBytes().contentEquals(before)
                 if (target.exists() && !replace) {
-                    PortableArtwork.write(context, "home-cut", rom.uri, shell(rom))
+                    PortableArtwork.write(context, "home-cut", rom.uri, cutId(rom))
                     outcome = "EXISTS"; saved++; continue
                 }
                 target.parentFile?.mkdirs()
@@ -601,7 +662,7 @@ internal object HomeCartLabels {
                 saved++
                 savedTotal++
                 outcome = "SAVED"
-                PortableArtwork.write(context, "home-cut", rom.uri, shell(rom))
+                PortableArtwork.write(context, "home-cut", rom.uri, cutId(rom))
                 onSaved(rom.uri)
             } catch (error: Exception) {
                 outcome = "NETWORK_ERROR"
@@ -617,9 +678,9 @@ internal object HomeCartLabels {
                             val at = System.currentTimeMillis()
                             retry.missed(rom.uri, at)
                             state.put(rom.uri, JSONObject().put("size", rom.size)
-                                .put("modified", rom.modified).put("mould", shell(rom)).put("at", at))
+                                .put("modified", rom.modified).put("mould", cutId(rom)).put("at", at))
                             PortableArtwork.write(context, "home-miss", rom.uri,
-                                PortableArtwork.homeMiss(rom.size, rom.modified, shell(rom), at))
+                                PortableArtwork.homeMiss(rom.size, rom.modified, cutId(rom), at))
                             dirty = true
                         } else if (shouldContinue()) retry.transient(rom.uri, android.os.SystemClock.elapsedRealtime())
                     }

@@ -18,8 +18,16 @@ ScreenScraper, the way slot.'s art set (art.slot-cfw.fyi) is, and published to a
   beta, proto, demo or alternate dump that of the same game in the same region, a rom hack that
   of the dump its dat names (`.state/<PLATFORM>.derived.json` lists them; they are asked again
   like any dump without a label).
+- For the systems whose Settings > Systems > Labels offers **Box art** (`BOX_PLATFORMS`: NES,
+  Super Nintendo, Mega Drive, Game Gear, Neo Geo Pocket (Color), Lynx, PC Engine and Nintendo DS)
+  it also keeps the front box (`box-2D`), the first one of each region family, so the app finds
+  the box of the cart's own region first (`HomeCartShells.boxes`) and cuts a label from it
+  (`BoxArtLabels`). Boxes are big: ScreenScraper's are about 0.46 MiB each after the lossless
+  WebP pass (median 0.37 MiB, measured on 145 boxes of those systems), and a game has one or two
+  regions' boxes, so the boxes add roughly 7-9 GiB to the bucket, about 3-4 GiB of it the DS's.
 - `test_harvest.py` proves that the app's `HomeCartLabels.pick` answers the same over the stored
-  set as over ScreenScraper's full list, so the shelf shows exactly the labels it shows today.
+  set as over ScreenScraper's full list, so the shelf shows exactly the labels it shows today,
+  and that the first box the app would try is always kept.
 - `preview.py` writes a contact sheet, `preview.html`, of a set.
 
 ```sh

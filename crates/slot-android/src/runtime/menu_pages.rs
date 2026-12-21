@@ -282,6 +282,11 @@ impl Engine {
         Self::lcd_after_shader(platform, &mut rows, &mut keys);
         Self::crt_after_shader(platform, &mut rows, &mut keys);
         Self::blending_before_shake(&mut rows, &mut keys);
+        // Where its automatic labels come from: the real label or the box.
+        if let Some(key) = crate::settings::label_source_key(platform) {
+            rows.push(205);
+            keys.push(key);
+        }
         // An Android game reads the pad itself: no Controls page.
         if !platform.external() {
             rows.push(125);
@@ -802,6 +807,10 @@ impl Engine {
                 | crate::settings::ANDROID_PRESS_KEY) {
                 UI_ACTION.lock().unwrap_or_else(|e| e.into_inner()).push_back(ANDROID_GAMES_ACTION);
             }
+        }
+        if crate::settings::label_source_platform(key).is_some() {
+            *BOX_ART_LABELS.lock().unwrap_or_else(|e| e.into_inner()) = Some(self.settings.box_art_list());
+            UI_ACTION.lock().unwrap_or_else(|e| e.into_inner()).push_back(LABEL_SOURCE_ACTION);
         }
         // Clock formatting can change independently of Android's next
         // status event. Force one re-render of the existing clock value.
